@@ -772,7 +772,16 @@ function fillVoiceSelects() {
 function loadDeviceVoices() {
   if (!("speechSynthesis" in window)) return;
   const v = speechSynthesis.getVoices().filter(x => !NOVELTY.test(x.voiceURI));
-  if (v.length) { deviceVoices = v; fillVoiceSelects(); }
+  if (!v.length) return;
+  deviceVoices = v;
+  // On iPhone the natural voice model is heavy, so start with the phone's best voices unless you've chosen otherwise
+  if (IOS && !settings.chosen) {
+    const en = deviceVoices.filter(x => /^en/i.test(x.lang)).sort((a, b) => voiceRank(b) - voiceRank(a) || (/GB/i.test(b.lang) - /GB/i.test(a.lang)));
+    const names = [], pick = [];
+    for (const x of en) { const n = x.name.split(" (")[0]; if (!names.includes(n)) { names.push(n); pick.push(x); } if (pick.length === 3) break; }
+    if (pick.length) settings.cast = { narrator: "d:" + pick[0].voiceURI, heading: "d:" + (pick[1] || pick[0]).voiceURI, quote: "d:" + (pick[2] || pick[0]).voiceURI };
+  }
+  fillVoiceSelects(); updateNowVoice();
 }
 /* The voice actually used for a role, falling back to a device voice when the natural engine can't run. */
 function voiceFor(role) {
@@ -784,7 +793,7 @@ function voiceFor(role) {
 /* ---------- Kokoro engine (runs in a Web Worker, entirely in the browser) ---------- */
 const WORKER_SRC = `
 import { KokoroTTS } from "${LIB.kokoro}";
-let tts = null, chain = Promise.resolve(), last = 0;
+let tts = null, last = 0;
 self.onmessage = (e) => {
   const m = e.data;
   if (m.type === "load") {
@@ -798,16 +807,18 @@ self.onmessage = (e) => {
       } catch (err) { self.postMessage({ type: "error", message: String(err && err.message || err) }); }
     })();
   } else if (m.type === "speak") {
-    chain = chain.then(async () => {
+    (async () => {
       try {
         const a = await tts.generate(m.text, { voice: m.voice });
+        if (!a.audio || !a.audio.length) throw new Error("empty audio");
         self.postMessage({ type: "audio", id: m.id, audio: a.audio, sr: a.sampling_rate }, [a.audio.buffer]);
       } catch (err) { self.postMessage({ type: "audio-error", id: m.id, message: String(err && err.message || err) }); }
-    });
+    })();
   }
 };`;
 const Kokoro = {
   state: "idle", worker: null, waiters: [], jobs: new Map(), nextId: 1, files: {},
+  queue: [], busy: null, pct: 0, lastSign: 0, slowCount: 0,
   load() {
     if (this.state === "ready") return Promise.resolve();
     if (this.state === "failed") return Promise.reject(new Error("unavailable"));
@@ -819,37 +830,72 @@ const Kokoro = {
       this.worker.onmessage = e => this.onMsg(e.data);
       this.worker.onerror = e => { e.preventDefault?.(); this.fail("The voice engine script could not start here."); };
       this.worker.postMessage({ type: "load" });
-      this.timer = setTimeout(() => { if (this.state === "loading" && !Object.keys(this.files).length) this.fail("The voice model download did not start."); }, 25000);
+      this.lastSign = Date.now();
+      // if the download goes quiet for too long (for example the phone runs out of memory), give up and use device voices
+      this.timer = setInterval(() => {
+        if (this.state !== "loading") return clearInterval(this.timer);
+        const quiet = Date.now() - this.lastSign;
+        if (!Object.keys(this.files).length && quiet > 25000) this.fail("The voice model download did not start.");
+        else if (quiet > 90000) this.fail("The voice model stopped loading.");
+      }, 5000);
     } catch (err) { this.fail(String(err.message || err)); }
     return p;
   },
   onMsg(m) {
     if (m.type === "progress") {
+      this.lastSign = Date.now();
       this.files[m.file] = [m.loaded || 0, m.total || 0];
       let l = 0, t = 0; Object.values(this.files).forEach(([a, b]) => { l += a; t += b; });
       const pct = t ? Math.round((l / t) * 100) : 0;
+      this.pct = pct; updateNowVoice();
       $("#engineFill").style.width = pct + "%";
       $("#engineTitle").textContent = `Downloading natural voices, ${pct}% (${(l / 1048576).toFixed(0)} of ${(t / 1048576).toFixed(0)} MB)`;
-    } else if (m.type === "ready") { clearTimeout(this.timer); this.setState("ready"); this.waiters.splice(0).forEach(w => w.res()); }
+    } else if (m.type === "ready") { clearInterval(this.timer); this.setState("ready"); this.waiters.splice(0).forEach(w => w.res()); updateNowVoice(); this.pump(); }
     else if (m.type === "error") this.fail(m.message);
     else if (m.type === "audio" || m.type === "audio-error") {
-      const job = this.jobs.get(m.id); if (!job) return; this.jobs.delete(m.id);
-      if (m.type === "audio") job.res({ url: URL.createObjectURL(wavBlob(m.audio, m.sr)), dur: m.audio.length / m.sr });
-      else job.rej(new Error(m.message));
+      if (this.busy && this.busy.id === m.id) this.busy = null;
+      const job = this.jobs.get(m.id);
+      if (job) {
+        this.jobs.delete(m.id); clearTimeout(job.timer);
+        if (m.type === "audio") { this.slowCount = 0; job.res({ url: URL.createObjectURL(wavBlob(m.audio, m.sr)), dur: m.audio.length / m.sr }); }
+        else job.rej(new Error(m.message));
+      }
+      this.pump();
     }
   },
   fail(msg) {
     if (this.state === "failed") return;
-    clearTimeout(this.timer);
+    clearInterval(this.timer);
+    this.reason = msg;
     console.warn("Kokoro unavailable:", msg);
     try { this.worker?.terminate(); } catch {}
     this.setState("failed");
     this.waiters.splice(0).forEach(w => w.rej(new Error(msg)));
     this.jobs.forEach(j => j.rej(new Error(msg))); this.jobs.clear();
+    this.queue.splice(0).forEach(j => j.rej(new Error(msg))); this.busy = null;
     fillVoiceSelects(); updateNowVoice();
   },
-  synth(text, voice) {
-    return this.load().then(() => new Promise((res, rej) => { const id = this.nextId++; this.jobs.set(id, { res, rej }); this.worker.postMessage({ type: "speak", id, text, voice }); }));
+  /* k is the sentence number, so the sentence being read always goes first; -1 is a voice sample */
+  synth(text, voice, k = -1) {
+    return this.load().then(() => new Promise((res, rej) => { this.queue.push({ id: this.nextId++, text, voice, k, res, rej }); this.pump(); }));
+  },
+  pump() {
+    if (this.busy || this.state !== "ready" || !this.queue.length) return;
+    const rank = j => (j.k < 0 ? -1 : j.k - idx);
+    this.queue.sort((a, b) => rank(a) - rank(b));
+    const j = this.queue.shift();
+    this.busy = j; this.jobs.set(j.id, j);
+    // a sentence that takes far too long is given up on, so reading never freezes
+    j.timer = setTimeout(() => {
+      if (!this.jobs.has(j.id)) return;
+      this.jobs.delete(j.id); j.rej(new Error("timeout"));
+      if (++this.slowCount >= 3) this.fail("too slow");
+    }, 45000);
+    this.worker.postMessage({ type: "speak", id: j.id, text: j.text, voice: j.voice });
+  },
+  /* forget queued sentences that are behind the reader or far ahead, e.g. after a jump */
+  prune(from, to) {
+    this.queue = this.queue.filter(j => { const keep = j.k < 0 || (j.k >= from && j.k <= to); if (!keep) j.rej(new Error("dropped")); return keep; });
   },
   setState(s) {
     this.state = s;
@@ -859,8 +905,12 @@ const Kokoro = {
     if (s === "loading") { title.textContent = "Downloading natural voices"; hint.textContent = "This happens once. Playback starts by itself when the download finishes."; }
     if (s === "ready") { title.textContent = "Natural voices ready"; hint.textContent = "24 free Kokoro voices are loaded, including eight British voices. Everything runs in your browser, so your document never leaves your device."; }
     if (s === "failed") {
-      title.textContent = "Natural voices can't load here";
-      hint.textContent = "This page is running somewhere that blocks the voice download (the claude.ai preview does this), so Lectern is reading with your device's voices instead. Open the downloadable Lectern file in Chrome or Edge to use the natural voices. In Microsoft Edge, the voices marked ★ are also very natural and free.";
+      const slow = this.reason === "too slow" || this.reason === "The voice model stopped loading.";
+      title.textContent = slow ? "Natural voices are too slow on this device" : "Natural voices can't load here";
+      hint.textContent = (slow
+        ? "This device couldn't prepare the natural voices quickly enough, so Lectern switched to your device's voices to keep reading."
+        : "The voice download is blocked here (the claude.ai preview does this), or this device doesn't have enough memory for it, so Lectern is reading with your device's voices instead.")
+        + " On a computer, Chrome or Edge works best for natural voices. In Edge, the voices marked ★ are also very natural and free. Reload the page to try the natural voices again.";
     }
   }
 };
@@ -1067,7 +1117,10 @@ function updateProgress() {
 function updateNowVoice() {
   const s = sentences[idx]; if (!s) return;
   const roleName = { narrator: "Narrator", heading: "Headings", quote: "Quotes" }[settings.single ? "narrator" : s.role];
-  $("#nowVoice").textContent = `${roleName}: ${voiceLabel(voiceFor(s.role))}`;
+  const v = voiceFor(s.role);
+  let line = `${roleName}: ${voiceLabel(v)}`;
+  if (v.startsWith("k:") && Kokoro.state === "loading") line += ` · downloading ${Kokoro.pct || 0}%, using your device voice until then`;
+  $("#nowVoice").textContent = line;
 }
 function setWord(sentence, start, len) {
   if (!hasHighlight) return;
@@ -1088,6 +1141,9 @@ function wordAtFraction(text, f) {
 }
 /* Symbols, arrows and maths signs read as words. Longer patterns come first. */
 const SYMBOLS = [
+  // a symbol right beside its own word ("Copyright©", "© Copyright") is said once, not twice
+  [/(copyright)\s*\(?©\)?|\(?©\)?\s*(?=copyright)/gi, (m, w) => w || " "], [/(registered)\s*®|®\s*(?=registered)/gi, (m, w) => w || " "], [/(trade\s?mark)\s*™|™\s*(?=trade\s?mark)/gi, (m, w) => w || " "],
+  [/\(c\)(?=\s*\d{4})/gi, " copyright "],
   [/<=>|<->|⟺|⇔/g, " if and only if "], [/↔|⟷/g, " to and from "],
   [/=>|⇒|⟹/g, " implies "], [/-+>|→|⟶|➔|➜|➝|➞|⇾|⇨|⭢/g, " leads to "],
   [/<-+(?!\d)|←|⟵|⇐|⇦|⭠/g, " comes from "], [/↑|⇑|⬆/g, " up "], [/↓|⇓|⬇/g, " down "],
@@ -1115,13 +1171,14 @@ const speakable = t => {
 function audioFor(k, voice) {
   const key = k + "|" + voice;
   if (!cache.has(key)) {
-    const p = Kokoro.synth(speakable(sentences[k].text), voice.slice(2));
-    p.catch(() => cache.delete(key));
+    const p = Kokoro.synth(speakable(sentences[k].text), voice.slice(2), k);
+    p.catch(() => { if (cache.get(key) === p) cache.delete(key); });
     cache.set(key, p);
   }
   return cache.get(key);
 }
 function prefetch(from) {
+  Kokoro.prune(from - 1, from + 8);
   for (let k = from; k < Math.min(sentences.length, from + 8); k++) { const v = voiceFor(sentences[k].role); if (v.startsWith("k:") && /\p{L}|\d/u.test(sentences[k].text)) audioFor(k, v).catch(() => {}); }
   for (const key of cache.keys()) { const k = +key.split("|")[0]; if (k < from - 3) { cache.get(key).then(a => URL.revokeObjectURL(a.url)).catch(() => {}); cache.delete(key); } }
 }
@@ -1129,33 +1186,52 @@ function prefetch(from) {
 async function speakKokoro(k, voice, tok) {
   const s = sentences[k];
   let a;
+  if (Kokoro.state === "idle") Kokoro.load().catch(() => {});
+  if (Kokoro.state !== "ready") {
+    // still downloading: read this sentence with the device voice rather than wait in silence
+    updateNowVoice();
+    return speakDevice(k, bestDeviceVoice(), tok, true);
+  }
   try {
-    if (Kokoro.state !== "ready") $("#nowVoice").textContent = "Getting the natural voice ready…";
+    prefetch(k);
+    $("#nowVoice").textContent = "Preparing the natural voice…";
     a = await audioFor(k, voice);
   } catch {
     if (tok !== token) return;
-    return speakDevice(k, bestDeviceVoice(), tok);
+    return speakDevice(k, bestDeviceVoice(), tok, true);
   }
   if (tok !== token) return;
   prefetch(k + 1);
   updateNowVoice();
   audio.src = a.url; audio.playbackRate = settings.speed;
-  let raf;
+  let raf, guard;
   const tickWord = () => { if (audio.duration) { const w = wordAtFraction(s.text, audio.currentTime / audio.duration + 0.03); setWord(s, w.index, w.len); } raf = requestAnimationFrame(tickWord); };
   await new Promise(res => {
     endWait = res;
     audio.onended = res; audio.onerror = res;
     audio.play().then(() => { raf = requestAnimationFrame(tickWord); }).catch(res);
+    // safety net: if the audio stops moving without saying it has ended, carry on to the next sentence
+    let lastT = -1, still = 0;
+    guard = setInterval(() => {
+      if (pausedAudio) { still = 0; return; }
+      if (audio.ended || audio.currentTime >= a.dur - 0.05) return res();
+      if (audio.currentTime === lastT) { if ((still += 1) >= 6) res(); } else still = 0;
+      lastT = audio.currentTime;
+    }, 1000);
   });
-  cancelAnimationFrame(raf); endWait = null;
+  clearInterval(guard); cancelAnimationFrame(raf); endWait = null;
 }
-function speakDevice(k, voice, tok) {
-  return new Promise(res => {
-    if (!("speechSynthesis" in window)) { toast("This browser has no built-in voices. Please try Chrome or Edge."); return res(); }
+let lastCancel = 0;
+function speakDevice(k, voice, tok, fallback, attempt = 1) {
+  return new Promise(resolve => {
+    if (!("speechSynthesis" in window)) { toast("This browser has no built-in voices. Please try Chrome or Edge."); return resolve(); }
     const s = sentences[k];
     const u = new SpeechSynthesisUtterance(speakable(s.text));
     const v = deviceVoices.find(v => "d:" + v.voiceURI === voice);
     if (v) { u.voice = v; u.lang = v.lang; }
+    let finished = false, started = false, t1, t2, keep;
+    const res = () => { if (finished) return; finished = true; clearTimeout(t1); clearTimeout(t2); clearInterval(keep); resolve(); };
+    u.onstart = () => { started = true; };
     u.rate = Math.min(3, settings.speed);
     const spoken = u.text, same = spoken === s.text.trim();
     u.onboundary = e => {
@@ -1163,10 +1239,28 @@ function speakDevice(k, voice, tok) {
       if (same) setWord(s, e.charIndex, e.charLength);
       else { const w = wordAtFraction(s.text.trim(), e.charIndex / Math.max(1, spoken.length)); setWord(s, w.index, w.len); }
     };
-    u.onend = u.onerror = () => res();
+    u.onend = () => res();
+    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return res(); res(); };
     window.__lecternUtterance = u; // keeps Chrome from dropping the end event
     endWait = res;
-    speechSynthesis.speak(u);
+    const words = u.text.split(/\s+/).length;
+    const go = () => {
+      if (tok !== token) return res();
+      speechSynthesis.speak(u);
+      // if the voice never starts, try once more, then move on rather than freeze
+      t1 = setTimeout(() => {
+        if (started || finished || tok !== token) return;
+        speechSynthesis.cancel(); lastCancel = Date.now(); finished = true; clearInterval(keep);
+        if (attempt < 2) speakDevice(k, voice, tok, fallback, attempt + 1).then(resolve); else resolve();
+      }, 5000);
+      // if it starts but never reports the end, move on after a generous estimate of its length
+      t2 = setTimeout(() => { if (!finished && tok === token) { speechSynthesis.cancel(); lastCancel = Date.now(); res(); } }, (words / (2.2 * u.rate)) * 1000 * 2.5 + 8000);
+      // Chrome's online voices go silent on long passages unless nudged
+      if (v && !v.localService && /google/i.test(v.name)) keep = setInterval(() => { if (speechSynthesis.speaking && !speechSynthesis.paused) { speechSynthesis.pause(); speechSynthesis.resume(); } }, 10000);
+    };
+    // the iPhone can ignore speech that starts immediately after a cancel
+    const gap = IOS ? 120 - (Date.now() - lastCancel) : 0;
+    if (gap > 0) setTimeout(go, gap); else go();
   });
 }
 async function playFrom(i) {
@@ -1190,7 +1284,7 @@ function stop() {
   token++;
   playing = false; pausedAudio = false;
   try { audio.pause(); } catch {}
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if ("speechSynthesis" in window) { speechSynthesis.cancel(); lastCancel = Date.now(); }
   endWait?.(); endWait = null;
   clearWord(); setPlayIcon();
 }
@@ -1230,7 +1324,14 @@ async function preview(role) {
   const saved = sentences; sentences = [tmp];
   const tok = ++token;
   try {
-    if (id.startsWith("k:") && Kokoro.state !== "failed") { toast(Kokoro.state === "ready" ? "Playing a short sample." : "Downloading the natural voices for the first time. The sample plays when it's ready."); await speakKokoro(0, id, tok); }
+    if (id.startsWith("k:") && Kokoro.state !== "failed") {
+      if (Kokoro.state !== "ready") {
+        Kokoro.load().catch(() => {});
+        toast(`The natural voices are downloading (${Kokoro.pct || 0}%). Tap Hear again once they're ready. You can press play now and Lectern will read with your device voice until then.`, 6000);
+        return;
+      }
+      await speakKokoro(0, id, tok);
+    }
     else await speakDevice(0, id.startsWith("k:") ? bestDeviceVoice() : id, tok);
   } finally { sentences = saved; cache.forEach((p, k) => { if (k.startsWith("0|")) cache.delete(k); }); if (tok === token) updateProgress(); }
 }
@@ -1268,9 +1369,12 @@ function init() {
   if (innerWidth < 900) ["#voicesPanel", "#cleanPanel", "#displayPanel"].forEach(s => $(s).removeAttribute("open"));
 
   fillVoiceSelects();
-  if ("speechSynthesis" in window) { loadDeviceVoices(); speechSynthesis.addEventListener?.("voiceschanged", loadDeviceVoices); }
+  if ("speechSynthesis" in window) {
+    loadDeviceVoices(); speechSynthesis.addEventListener?.("voiceschanged", loadDeviceVoices);
+    let tries = 0; const poll = setInterval(() => { if (deviceVoices.length || ++tries > 20) return clearInterval(poll); loadDeviceVoices(); }, 300);
+  }
 
-  ROLES.forEach(r => $("#v-" + r).addEventListener("change", e => { settings.cast[r] = e.target.value; saveSettings(); updateNowVoice(); if (e.target.value.startsWith("k:")) Kokoro.load().catch(() => {}); }));
+  ROLES.forEach(r => $("#v-" + r).addEventListener("change", e => { settings.cast[r] = e.target.value; settings.chosen = true; saveSettings(); updateNowVoice(); if (e.target.value.startsWith("k:")) Kokoro.load().catch(() => {}); }));
   $("#singleVoice").onchange = e => { settings.single = e.target.checked; saveSettings(); syncSingle(); updateNowVoice(); };
   document.querySelectorAll("[data-preview]").forEach(b => (b.onclick = () => preview(b.dataset.preview)));
   $("#engineLoad").onclick = () => Kokoro.load().catch(() => {});
