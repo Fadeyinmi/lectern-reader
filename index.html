@@ -167,7 +167,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   padding-top: 10px; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
 }
-.player-in { max-width: 1180px; margin: 0 auto; display: grid; gap: 8px; }
+.player-in { max-width: 1180px; margin: 0 auto; display: grid; gap: 8px; position: relative; }
 .progress { position: relative; height: 8px; background: var(--line); border-radius: 999px; cursor: pointer; }
 .progress > i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--accent); border-radius: 999px; }
 .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -182,7 +182,46 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 @media (max-width: 560px) {
   .now-info { order: -1; flex-basis: 100%; }
   .speed { margin-left: auto; }
+  .speed .label { display: none; }
+  .controls { gap: 8px; }
+  .round.sm { width: 34px; height: 34px; }
 }
+.progress .tick { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--muted); opacity: .45; border-radius: 1px; pointer-events: none; }
+.nav-group { display: flex; align-items: center; gap: 6px; }
+.round.sm { width: 36px; height: 36px; }
+.round.sm svg { width: 18px; height: 18px; }
+.pager { display: flex; align-items: center; gap: 2px; border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
+.pager button { width: 30px; height: 30px; border: 0; background: transparent; border-radius: 50%; display: grid; place-items: center; padding: 0; color: var(--ink); }
+.pager button:hover { background: var(--accent-soft); }
+.pager button svg { width: 16px; height: 16px; fill: currentColor; }
+.pager span { font-size: 12.5px; font-variant-numeric: tabular-nums; padding: 0 4px; white-space: nowrap; color: var(--muted); }
+.now-info small + small { opacity: .9; }
+.backpill {
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100% + 10px);
+  background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 999px; padding: 8px 14px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.18); white-space: nowrap;
+}
+.toc-dlg { max-height: min(80vh, 720px); flex-direction: column; gap: 12px; padding: 16px; }
+.toc-dlg[open] { display: flex; }
+.toc-head { display: flex; align-items: center; gap: 8px; }
+.toc-head b { font-size: 16px; margin-right: auto; }
+.tabs { display: flex; gap: 4px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+.tabs button { flex: 1; border: 0; background: transparent; border-radius: 8px; padding: 7px 10px; font-weight: 600; color: var(--muted); }
+.tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.toc-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.toc-tools input { border: 1px solid var(--line); background: var(--paper); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+#tocSearch { flex: 1 1 200px; }
+.goto { display: flex; gap: 6px; align-items: center; }
+.goto input { width: 76px; }
+.toc { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; display: grid; gap: 2px; }
+.side .toc { max-height: 46vh; }
+.toc button { width: 100%; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 8px 10px; display: flex; gap: 10px; align-items: baseline; color: var(--ink); }
+.toc button:hover { background: var(--accent-soft); }
+.toc .here button { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.toc .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toc .lvl3 .t { padding-left: 14px; font-size: 13px; }
+.toc .n { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; }
+.toc .snip { white-space: normal; font-size: 13px; line-height: 1.45; }
+.toc mark { background: var(--mark-word); color: inherit; border-radius: 2px; }
 .speed select { border: 1px solid var(--line); background: var(--paper); border-radius: 8px; padding: 7px 8px; font-variant-numeric: tabular-nums; }
 
 .drop { position: fixed; inset: 0; z-index: 20; background: color-mix(in srgb, var(--accent) 18%, transparent); display: grid; place-items: center; pointer-events: none; }
@@ -220,6 +259,14 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10
   </article>
 
   <aside class="side">
+    <details class="panel" id="contentsPanel" open>
+      <summary>Contents</summary>
+      <div class="body">
+        <ol class="toc" id="tocSide"></ol>
+        <button class="btn small" type="button" id="tocMore">Pages, search and go to page</button>
+      </div>
+    </details>
+
     <details class="panel" id="voicesPanel" open>
       <summary>Voices</summary>
       <div class="body">
@@ -272,7 +319,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10
           <button class="btn small" type="button" id="smaller" aria-label="Smaller text">A−</button>
           <button class="btn small" type="button" id="larger" aria-label="Larger text">A+</button>
         </div>
-        <p class="hint">Keyboard: Space plays or pauses, and the left and right arrows move a sentence back or forward. Click any sentence to start reading from there.</p>
+        <p class="hint">Keyboard: Space plays or pauses. The left and right arrows move a sentence, Shift with an arrow moves a chapter, Page Up and Page Down move a page, and C opens the contents. Click any sentence to start reading from there.</p>
       </div>
     </details>
   </aside>
@@ -280,12 +327,26 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10
 
 <footer class="player" aria-label="Player">
   <div class="player-in">
+    <button class="backpill" id="backPill" type="button" hidden>Back to where it's reading</button>
     <div class="progress" id="progress" role="slider" aria-label="Reading position" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progressFill"></i></div>
     <div class="controls">
-      <button class="round" id="prevBtn" type="button" aria-label="Previous sentence"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
-      <button class="round big" id="playBtn" type="button" aria-label="Play"><svg viewBox="0 0 24 24" id="playIcon"><path d="M7 4v16l13-8z"/></svg></button>
-      <button class="round" id="nextBtn" type="button" aria-label="Next sentence"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
-      <div class="now-info"><b id="nowVoice">Ready to read</b><small id="nowPos">Page 1</small></div>
+      <div class="nav-group">
+        <button class="round sm" id="prevChBtn" type="button" aria-label="Previous chapter" title="Previous chapter (Shift + left arrow)"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+        <button class="round sm" id="prevBtn" type="button" aria-label="Previous sentence" title="Previous sentence (left arrow)"><svg viewBox="0 0 24 24"><path d="M12 6v12l-8-6zM21 6v12l-8-6z"/></svg></button>
+        <button class="round big" id="playBtn" type="button" aria-label="Play"><svg viewBox="0 0 24 24" id="playIcon"><path d="M7 4v16l13-8z"/></svg></button>
+        <button class="round sm" id="nextBtn" type="button" aria-label="Next sentence" title="Next sentence (right arrow)"><svg viewBox="0 0 24 24"><path d="M3 6v12l8-6zM12 6v12l8-6z"/></svg></button>
+        <button class="round sm" id="nextChBtn" type="button" aria-label="Next chapter" title="Next chapter (Shift + right arrow)"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+      </div>
+      <div class="now-info"><b id="nowTitle">Ready to read</b><small id="nowPos">Page 1</small><small id="nowVoice"></small></div>
+      <div class="pager" id="pager" aria-label="Pages">
+        <button type="button" id="prevPgBtn" aria-label="Previous page" title="Previous page (Page Up)"><svg viewBox="0 0 24 24"><path d="M15 5 8 12l7 7z"/></svg></button>
+        <span id="pagerLabel">Page 1 / 1</span>
+        <button type="button" id="nextPgBtn" aria-label="Next page" title="Next page (Page Down)"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7z"/></svg></button>
+      </div>
+      <button class="btn small" id="tocBtn" type="button" title="Contents, pages and search (C)">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h1.5M5.5 3.5H14M2 8h1.5M5.5 8H14M2 12.5h1.5M5.5 12.5H14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        Contents
+      </button>
       <div class="speed"><label class="label" for="speed">Speed</label>
         <select id="speed">
           <option value="0.75">0.75×</option><option value="1">1×</option><option value="1.15">1.15×</option><option value="1.25">1.25×</option>
@@ -298,6 +359,21 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10
 
 <div class="drop" id="drop" hidden><div>Drop your document to start reading</div></div>
 <div class="toast" id="toast" hidden></div>
+
+<dialog id="tocDlg" class="toc-dlg" aria-labelledby="tocTitle">
+  <div class="toc-head"><b id="tocTitle">Contents</b><button class="btn small" type="button" id="tocClose">Close</button></div>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tabCh" aria-selected="true" aria-controls="tocList">Chapters</button>
+    <button type="button" role="tab" id="tabPg" aria-selected="false" aria-controls="pageList">Pages</button>
+  </div>
+  <div class="toc-tools">
+    <input type="search" id="tocSearch" placeholder="Search the document" aria-label="Search the document">
+    <div class="goto" id="gotoRow"><label for="gotoPage" class="hint">Go to page</label><input id="gotoPage" type="number" min="1" inputmode="numeric"><button class="btn small" type="button" id="gotoBtn">Go</button></div>
+  </div>
+  <ol class="toc" id="tocList"></ol>
+  <ol class="toc" id="pageList" hidden></ol>
+  <ol class="toc" id="searchList" hidden></ol>
+</dialog>
 
 <dialog id="pasteDlg">
   <form method="dialog" id="pasteForm">
@@ -409,14 +485,22 @@ async function parsePdf(buf, status) {
     try {
       for (const f of await findPdfFigures(page, vp, lib.OPS)) {
         if (f.bottom < H * 0.12 || f.top > H * 0.88) continue; // logos in the header or footer
+        if ((f.right - f.left) * (f.bottom - f.top) > vp.width * H * 0.55) continue; // page backgrounds
+        const over = kept.filter(l => !l.zone && l.y > f.top && l.y - l.size < f.bottom && l.x < f.right && l.endX > f.left).length;
+        if (over >= 3) continue; // text sitting on top of it: a table, a box or a watermark, not a picture
+        f.key = [Math.round(f.left / 8), Math.round(f.top / 8), Math.round((f.right - f.left) / 8), Math.round((f.bottom - f.top) / 8)].join(",");
         const at = kept.findIndex(l => !l.zone && l.y - l.size > f.top);
-        const line = { fig: true, text: f.kind, zone: null, y: f.bottom, size: 0, x: 0, chars: 0 };
+        const line = { fig: true, text: f.kind, zone: null, y: f.bottom, size: 0, x: 0, chars: 0, key: f.key };
         if (at < 0) { const lastBody = kept.findLastIndex ? kept.findLastIndex(l => l.zone !== "bottom") : kept.length - 1; kept.splice(lastBody + 1, 0, line); }
         else kept.splice(at, 0, line);
       }
     } catch (err) { console.warn("Figure scan skipped", err); }
     pages.push(kept);
   }
+  // the same picture in the same place on many pages is a watermark or decoration
+  const figCount = new Map();
+  pages.forEach(ls => ls.forEach(l => { if (l.fig) figCount.set(l.key, (figCount.get(l.key) || 0) + 1); }));
+  if (pages.length >= 3) pages.forEach((ls, i) => { pages[i] = ls.filter(l => !l.fig || figCount.get(l.key) < 3); });
   markRunning(pages);
 
   // body font size, weighted by characters
@@ -857,7 +941,13 @@ const Kokoro = {
       const job = this.jobs.get(m.id);
       if (job) {
         this.jobs.delete(m.id); clearTimeout(job.timer);
-        if (m.type === "audio") { this.slowCount = 0; job.res({ url: URL.createObjectURL(wavBlob(m.audio, m.sr)), dur: m.audio.length / m.sr }); }
+        if (m.type === "audio") {
+          this.slowCount = 0;
+          const raw = m.audio.length / m.sr;
+          this.noteSpeed((performance.now() - job.t0) / 1000, raw);
+          const t = tighten(m.audio, m.sr);
+          job.res(t ? { url: URL.createObjectURL(wavBlob(t, m.sr)), dur: t.length / m.sr } : { url: null, dur: 0 });
+        }
         else job.rej(new Error(m.message));
       }
       this.pump();
@@ -884,7 +974,7 @@ const Kokoro = {
     const rank = j => (j.k < 0 ? -1 : j.k - idx);
     this.queue.sort((a, b) => rank(a) - rank(b));
     const j = this.queue.shift();
-    this.busy = j; this.jobs.set(j.id, j);
+    this.busy = j; this.jobs.set(j.id, j); j.t0 = performance.now();
     // a sentence that takes far too long is given up on, so reading never freezes
     j.timer = setTimeout(() => {
       if (!this.jobs.has(j.id)) return;
@@ -893,6 +983,19 @@ const Kokoro = {
     }, 45000);
     this.worker.postMessage({ type: "speak", id: j.id, text: j.text, voice: j.voice });
   },
+  /* how long it takes to prepare one second of speech; above 1 the voice can't keep up at normal speed */
+  rtf: 0, rtfN: 0, warned: false,
+  noteSpeed(genSec, audioSec) {
+    if (audioSec < 0.4) return;
+    const r = genSec / audioSec;
+    this.rtf = this.rtfN ? this.rtf * 0.7 + r * 0.3 : r; this.rtfN++;
+    if (this.rtfN >= 4 && !this.warned && this.rtf * settings.speed > 1.05) {
+      this.warned = true;
+      toast("This device prepares the natural voice a little slower than it reads, so you may hear short gaps. Lectern now prepares more sentences ahead. For perfectly smooth reading on this device, choose a voice from \"Voices on this device\".", 9000);
+      $("#engineHint").textContent = `This device prepares speech at about ${(1 / this.rtf).toFixed(1)}× real time, so there can be short gaps at higher speeds. Chrome or Edge on a computer is usually fastest.`;
+    }
+  },
+  depth() { return Math.min(16, Math.max(6, Math.ceil(6 * Math.max(1, this.rtf * settings.speed)))); },
   /* forget queued sentences that are behind the reader or far ahead, e.g. after a jump */
   prune(from, to) {
     this.queue = this.queue.filter(j => { const keep = j.k < 0 || (j.k >= from && j.k <= to); if (!keep) j.rej(new Error("dropped")); return keep; });
@@ -914,6 +1017,43 @@ const Kokoro = {
     }
   }
 };
+/* Cuts silence at the start and end of a sentence and shortens long pauses inside it, so reading flows. */
+function tighten(f32, sr) {
+  const win = Math.max(1, Math.round(sr * 0.01)), n = Math.ceil(f32.length / win), loud = new Uint8Array(n);
+  let peak = 0;
+  for (let i = 0; i < f32.length; i++) { const a = Math.abs(f32[i]); if (a > peak) peak = a; }
+  if (peak < 0.02) return null; // nothing audible
+  const thr = Math.max(0.006, peak * 0.03);
+  for (let w = 0; w < n; w++) {
+    let sum = 0; const s = w * win, e = Math.min(f32.length, s + win);
+    for (let i = s; i < e; i++) sum += f32[i] * f32[i];
+    loud[w] = Math.sqrt(sum / (e - s)) > thr ? 1 : 0;
+  }
+  const first = loud.indexOf(1), last = loud.lastIndexOf(1);
+  if (first < 0) return null;
+  const keepGap = 30; // longest pause kept inside a sentence, in 10 ms steps (0.3 s)
+  const parts = []; let total = 0, w = Math.max(0, first - 3);
+  const push = (a, b) => { a = Math.max(0, a); b = Math.min(f32.length, b); if (b > a) { parts.push([a, b]); total += b - a; } };
+  let runStart = -1;
+  const endW = Math.min(n, last + 13); // keep about 0.12 s of tail
+  let segStart = w;
+  for (; w < endW; w++) {
+    if (!loud[w]) { if (runStart < 0) runStart = w; continue; }
+    if (runStart >= 0 && w - runStart > keepGap) {
+      const half = keepGap / 2;
+      push(segStart * win, (runStart + half) * win);
+      segStart = w - half;
+    }
+    runStart = -1;
+  }
+  push(segStart * win, endW * win);
+  const out = new Float32Array(total); let o = 0;
+  for (const [a, b] of parts) { out.set(f32.subarray(a, b), o); o += b - a; }
+  // soften the very first and last few milliseconds so cuts never click
+  const fade = Math.min(out.length >> 1, Math.round(sr * 0.004));
+  for (let i = 0; i < fade; i++) { const g = i / fade; out[i] *= g; out[out.length - 1 - i] *= g; }
+  return out;
+}
 function wavBlob(f32, sr) {
   const n = f32.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
   const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
@@ -948,9 +1088,10 @@ function splitSentences(text) {
 }
 const isQuoteSentence = t => /^\s*["“‘'].{3,}["”’']\s*[\w\s,]{0,40}[.!?]?\s*$/.test(t) && /^\s*["“‘']/.test(t);
 
+let outline = [], pageStarts = [], pageList = [];
 function render() {
   const box = $("#text");
-  box.innerHTML = ""; sentences = [];
+  box.innerHTML = ""; sentences = []; outline = [];
   const label = doc.pageLabel || "Page";
   let skipCount = 0, firstPage = true;
   const frag = document.createDocumentFragment();
@@ -971,6 +1112,7 @@ function render() {
       sentences.push({ text: b.text, el: sp, role: "narrator", page: b.page || 0, fig: true });
       d.appendChild(sp); frag.appendChild(d); continue;
     }
+    if (b.type === "h" && b.text.trim()) outline.push({ title: b.text.trim(), i: sentences.length, level: b.level || 2, page: b.page || 0 });
     const el = document.createElement(b.type === "h" ? "h" + (b.level || 2) : b.type === "q" ? "blockquote" : b.type === "li" ? "li" : "p");
     const role = b.type === "h" ? "heading" : b.type === "q" ? "quote" : "narrator";
     for (const part of splitSentences(b.text)) {
@@ -984,6 +1126,7 @@ function render() {
   }
   box.appendChild(frag);
   if (!sentences.length) box.innerHTML = `<div class="empty">No readable text was found in this document.</div>`;
+  buildOutline();
 
   // meta chips
   const fmt = (doc.name.split(".").pop() || "").toUpperCase();
@@ -1081,12 +1224,21 @@ async function handleFile(file) {
 }
 
 /* ---------- Playback ---------- */
-const audio = new Audio();
-audio.preservesPitch = true;
+/* Two audio players take turns, so the next sentence is already loaded when the current one ends. */
+const players = [new Audio(), new Audio()];
+players.forEach(a => { a.preservesPitch = true; a.preload = "auto"; });
+let cur = 0, audio = players[0];
 let token = 0, playing = false, pausedAudio = false, endWait = null;
+let follow = true;
 const cache = new Map();
 const hasHighlight = !!(window.Highlight && window.CSS && CSS.highlights);
 
+function isSpeakable(k) {
+  const s = sentences[k]; if (!s) return false;
+  if (s.fig && !settings.figures) return false;
+  return /\p{L}|\d/u.test(speakable(s.text));
+}
+function nextSpeakable(i) { for (let k = Math.max(0, i); k < sentences.length; k++) if (isSpeakable(k)) return k; return -1; }
 function setCurrent(i, scroll) {
   sentences[idx]?.el.classList.remove("now");
   idx = Math.max(0, Math.min(i, sentences.length - 1));
@@ -1094,7 +1246,7 @@ function setCurrent(i, scroll) {
   if (!s) return;
   s.el.classList.add("now");
   clearWord();
-  if (scroll) {
+  if (scroll && follow) {
     const r = s.el.getBoundingClientRect();
     if (r.top < 90 || r.bottom > innerHeight - 140) s.el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }
@@ -1111,7 +1263,11 @@ function updateProgress() {
   const mins = Math.max(1, Math.round(words / (160 * settings.speed)));
   const label = doc?.pageLabel || "Page";
   const pg = doc && doc.pages > 1 && s?.page ? `${label} ${s.page} of ${doc.pages} · ` : "";
-  $("#nowPos").textContent = sentences.length ? `${pg}Sentence ${idx + 1} of ${sentences.length} · about ${mins} min left` : "";
+  $("#nowPos").textContent = sentences.length ? `${pg}about ${mins} min left` : "";
+  const c = chapterAt(idx);
+  $("#nowTitle").textContent = c >= 0 && outline[c].kind === "h" ? outline[c].title : doc?.example ? "Sample document" : doc?.name || "Ready to read";
+  updatePager();
+  markHere(c);
   updateNowVoice();
 }
 function updateNowVoice() {
@@ -1178,32 +1334,57 @@ function audioFor(k, voice) {
   return cache.get(key);
 }
 function prefetch(from) {
-  Kokoro.prune(from - 1, from + 8);
-  for (let k = from; k < Math.min(sentences.length, from + 8); k++) { const v = voiceFor(sentences[k].role); if (v.startsWith("k:") && /\p{L}|\d/u.test(sentences[k].text)) audioFor(k, v).catch(() => {}); }
+  const depth = Kokoro.depth();
+  Kokoro.prune(from - 1, from + depth + 4);
+  for (let k = from, got = 0; k < sentences.length && got < depth; k++) {
+    if (!isSpeakable(k)) continue;
+    got++;
+    const v = voiceFor(sentences[k].role); if (v.startsWith("k:")) audioFor(k, v).catch(() => {});
+  }
   for (const key of cache.keys()) { const k = +key.split("|")[0]; if (k < from - 3) { cache.get(key).then(a => URL.revokeObjectURL(a.url)).catch(() => {}); cache.delete(key); } }
 }
 
+function preloadNext(k, tok) {
+  const n = nextSpeakable(k + 1); if (n < 0) return;
+  const v = voiceFor(sentences[n].role); if (!v.startsWith("k:") || Kokoro.state !== "ready") return;
+  audioFor(n, v).then(a2 => {
+    if (tok !== token || !a2.url) return;
+    const spare = players[1 - cur];
+    if (spare === audio || spare.dataset.key === n + "|" + v) return;
+    spare.src = a2.url; spare.dataset.key = n + "|" + v; spare.playbackRate = settings.speed;
+    try { spare.load(); } catch {}
+  }).catch(() => {});
+}
 async function speakKokoro(k, voice, tok) {
   const s = sentences[k];
   let a;
+  if (devQ) { speechSynthesis.cancel(); lastCancel = Date.now(); devQ = null; }
   if (Kokoro.state === "idle") Kokoro.load().catch(() => {});
   if (Kokoro.state !== "ready") {
     // still downloading: read this sentence with the device voice rather than wait in silence
     updateNowVoice();
-    return speakDevice(k, bestDeviceVoice(), tok, true);
+    return speakDevice(k, bestDeviceVoice() || "d:", tok, true);
   }
   try {
     prefetch(k);
-    $("#nowVoice").textContent = "Preparing the natural voice…";
-    a = await audioFor(k, voice);
+    const pending = audioFor(k, voice);
+    // only mention preparing if it actually takes a moment
+    const note = setTimeout(() => { if (tok === token) $("#nowVoice").textContent = "Preparing the natural voice…"; }, 400);
+    try { a = await pending; } finally { clearTimeout(note); }
   } catch {
     if (tok !== token) return;
-    return speakDevice(k, bestDeviceVoice(), tok, true);
+    return speakDevice(k, bestDeviceVoice() || "d:", tok, true);
   }
   if (tok !== token) return;
+  if (!a.url) return; // the sentence turned out to be silent, so move straight on
   prefetch(k + 1);
   updateNowVoice();
-  audio.src = a.url; audio.playbackRate = settings.speed;
+  const key = k + "|" + voice, spare = players[1 - cur];
+  if (!document.hidden && spare.dataset.key === key && spare.src) { audio.pause(); cur = 1 - cur; audio = spare; }
+  else { audio.src = a.url; audio.dataset.key = key; }
+  audio.playbackRate = settings.speed; audio.preservesPitch = true;
+  try { audio.currentTime = 0; } catch {}
+  preloadNext(k, tok);
   let raf, guard;
   const tickWord = () => { if (audio.duration) { const w = wordAtFraction(s.text, audio.currentTime / audio.duration + 0.03); setWord(s, w.index, w.len); } raf = requestAnimationFrame(tickWord); };
   await new Promise(res => {
@@ -1220,46 +1401,79 @@ async function speakKokoro(k, voice, tok) {
     }, 1000);
   });
   clearInterval(guard); cancelAnimationFrame(raf); endWait = null;
+  audio.dataset.key = "";
 }
-let lastCancel = 0;
+let lastCancel = 0, devQ = null;
+const liveUtterances = new Set(); // holding on to them stops Chrome dropping their end events
+function makeUtterance(k, voice, tok) {
+  const s = sentences[k];
+  const u = new SpeechSynthesisUtterance(speakable(s.text));
+  const v = deviceVoices.find(x => "d:" + x.voiceURI === voice);
+  if (v) { u.voice = v; u.lang = v.lang; }
+  u.rate = Math.min(3, settings.speed);
+  const item = { k, voice, tok, u, v, started: false, ended: false, queued: false, waiters: [] };
+  const spoken = u.text, same = spoken === s.text.trim();
+  u.onstart = () => { item.started = true; };
+  u.onboundary = e => {
+    if (tok !== token || (e.name && e.name !== "word")) return;
+    if (same) setWord(s, e.charIndex, e.charLength);
+    else { const w = wordAtFraction(s.text.trim(), e.charIndex / Math.max(1, spoken.length)); setWord(s, w.index, w.len); }
+  };
+  const fin = () => { if (item.ended) return; item.ended = true; liveUtterances.delete(u); item.waiters.splice(0).forEach(f => f()); };
+  u.onend = fin; u.onerror = fin;
+  liveUtterances.add(u);
+  return item;
+}
+/* the voice that will really read sentence n: a device voice, or null when the natural voice will */
+function deviceVoiceFor(n) {
+  const v = voiceFor(sentences[n].role);
+  if (!v.startsWith("k:")) return v;
+  return Kokoro.state === "ready" ? null : bestDeviceVoice() || "d:";
+}
+function queueNextDevice(k, tok) {
+  const n = nextSpeakable(k + 1); if (n < 0 || (devQ && devQ.k === n)) return;
+  const v = deviceVoiceFor(n); if (!v) return;
+  const item = makeUtterance(n, v, tok);
+  item.queued = true; devQ = item;
+  speechSynthesis.speak(item.u);
+}
 function speakDevice(k, voice, tok, fallback, attempt = 1) {
   return new Promise(resolve => {
     if (!("speechSynthesis" in window)) { toast("This browser has no built-in voices. Please try Chrome or Edge."); return resolve(); }
-    const s = sentences[k];
-    const u = new SpeechSynthesisUtterance(speakable(s.text));
-    const v = deviceVoices.find(v => "d:" + v.voiceURI === voice);
-    if (v) { u.voice = v; u.lang = v.lang; }
-    let finished = false, started = false, t1, t2, keep;
-    const res = () => { if (finished) return; finished = true; clearTimeout(t1); clearTimeout(t2); clearInterval(keep); resolve(); };
-    u.onstart = () => { started = true; };
-    u.rate = Math.min(3, settings.speed);
-    const spoken = u.text, same = spoken === s.text.trim();
-    u.onboundary = e => {
-      if (tok !== token || (e.name && e.name !== "word")) return;
-      if (same) setWord(s, e.charIndex, e.charLength);
-      else { const w = wordAtFraction(s.text.trim(), e.charIndex / Math.max(1, spoken.length)); setWord(s, w.index, w.len); }
-    };
-    u.onend = () => res();
-    u.onerror = e => { if (e.error === "interrupted" || e.error === "canceled") return res(); res(); };
-    window.__lecternUtterance = u; // keeps Chrome from dropping the end event
+    let item;
+    if (devQ && devQ.k === k && devQ.tok === tok && devQ.voice === voice) { item = devQ; devQ = null; }
+    else {
+      if (devQ) { speechSynthesis.cancel(); lastCancel = Date.now(); devQ = null; }
+      item = makeUtterance(k, voice, tok);
+    }
+    let done = false, t1, t2, keep;
+    const res = () => { if (done) return; done = true; clearTimeout(t1); clearTimeout(t2); clearInterval(keep); resolve(); };
+    item.waiters.push(res);
     endWait = res;
-    const words = u.text.split(/\s+/).length;
+    if (item.ended) return res();
+    const words = item.u.text.split(/\s+/).length;
     const go = () => {
       if (tok !== token) return res();
-      speechSynthesis.speak(u);
+      if (!item.queued) {
+        try { if (speechSynthesis.paused) speechSynthesis.resume(); } catch {} // Chrome can be left paused after a tab switch
+        speechSynthesis.speak(item.u); item.queued = true;
+      }
+      // line up the next sentence straight behind this one so there's no gap between them
+      queueNextDevice(k, tok);
       // if the voice never starts, try once more, then move on rather than freeze
       t1 = setTimeout(() => {
-        if (started || finished || tok !== token) return;
-        speechSynthesis.cancel(); lastCancel = Date.now(); finished = true; clearInterval(keep);
+        if (item.started || item.ended || done || tok !== token) return;
+        if (speechSynthesis.speaking && !speechSynthesis.paused) return; // some voices never announce their start
+        speechSynthesis.cancel(); lastCancel = Date.now(); devQ = null; done = true; clearTimeout(t2); clearInterval(keep);
         if (attempt < 2) speakDevice(k, voice, tok, fallback, attempt + 1).then(resolve); else resolve();
-      }, 5000);
+      }, 4000);
       // if it starts but never reports the end, move on after a generous estimate of its length
-      t2 = setTimeout(() => { if (!finished && tok === token) { speechSynthesis.cancel(); lastCancel = Date.now(); res(); } }, (words / (2.2 * u.rate)) * 1000 * 2.5 + 8000);
+      t2 = setTimeout(() => { if (!done && tok === token) { speechSynthesis.cancel(); lastCancel = Date.now(); devQ = null; res(); } }, (words / (2.2 * item.u.rate)) * 1000 * 2.5 + 8000);
       // Chrome's online voices go silent on long passages unless nudged
-      if (v && !v.localService && /google/i.test(v.name)) keep = setInterval(() => { if (speechSynthesis.speaking && !speechSynthesis.paused) { speechSynthesis.pause(); speechSynthesis.resume(); } }, 10000);
+      if (item.v && !item.v.localService && /google/i.test(item.v.name)) keep = setInterval(() => { if (speechSynthesis.speaking && !speechSynthesis.paused) { speechSynthesis.pause(); speechSynthesis.resume(); } }, 10000);
     };
     // the iPhone can ignore speech that starts immediately after a cancel
-    const gap = IOS ? 120 - (Date.now() - lastCancel) : 0;
+    const gap = IOS && !item.queued ? 120 - (Date.now() - lastCancel) : 0;
     if (gap > 0) setTimeout(go, gap); else go();
   });
 }
@@ -1268,22 +1482,25 @@ async function playFrom(i) {
   if (!sentences.length) return;
   const tok = ++token;
   playing = true; setPlayIcon();
+  if (!isSpeakable(i)) { const n = nextSpeakable(i); if (n >= 0) i = n; }
   for (let k = i; k < sentences.length; k++) {
     if (tok !== token) return;
+    if (k > i && !isSpeakable(k)) continue; // blank or symbol-only lines are passed over without a pause
     setCurrent(k, true);
-    const s = sentences[k];
-    if (s.fig && !settings.figures) continue;
-    if (!/\p{L}|\d/u.test(speakable(s.text))) continue;
-    const v = voiceFor(s.role);
-    if (v.startsWith("k:")) await speakKokoro(k, v, tok);
-    else await speakDevice(k, v, tok);
+    const v = voiceFor(sentences[k].role);
+    if (v.startsWith("k:") && Kokoro.state === "idle") Kokoro.load().catch(() => {});
+    const dv = deviceVoiceFor(k); // one place decides who reads, so queued sentences always match
+    if (dv) await speakDevice(k, dv, tok);
+    else await speakKokoro(k, v, tok);
   }
   if (tok === token) { playing = false; setPlayIcon(); clearWord(); toast("Finished reading the document."); }
 }
 function stop() {
   token++;
   playing = false; pausedAudio = false;
-  try { audio.pause(); } catch {}
+  players.forEach(a => { try { a.pause(); } catch {} });
+  players[1 - cur].dataset.key = "";
+  devQ = null;
   if ("speechSynthesis" in window) { speechSynthesis.cancel(); lastCancel = Date.now(); }
   endWait?.(); endWait = null;
   clearWord(); setPlayIcon();
@@ -1314,7 +1531,111 @@ function setPlayIcon() {
   $("#playIcon").innerHTML = on ? '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>' : '<path d="M7 4v16l13-8z"/>';
   $("#playBtn").setAttribute("aria-label", on ? "Pause" : "Play");
 }
-function jump(d) { const n = Math.max(0, Math.min(sentences.length - 1, idx + d)); if (playing) playFrom(n); else setCurrent(n, true); }
+function jump(d) { const n = Math.max(0, Math.min(sentences.length - 1, idx + d)); goTo(n); }
+
+/* ---------- Chapters, pages and search ---------- */
+function buildOutline() {
+  // pages: the first sentence on each page
+  pageStarts = []; pageList = [];
+  sentences.forEach((s, i) => { if (s.page && pageStarts[s.page] === undefined) pageStarts[s.page] = i; });
+  if (doc.pages > 1) for (let p = 1; p <= doc.pages; p++) if (pageStarts[p] !== undefined) pageList.push({ page: p, i: pageStarts[p], title: sentences[pageStarts[p]].text });
+  // chapters: real headings first; otherwise pages; otherwise even parts of the document
+  outline = outline.filter((o, j, a) => o.i < sentences.length && (j === 0 || o.i !== a[j - 1].i)).map(o => ({ ...o, kind: "h" }));
+  if (outline.length < 2 && pageList.length > 1) outline = pageList.map(p => ({ title: `${doc.pageLabel || "Page"} ${p.page}`, i: p.i, level: 2, page: p.page, kind: "p" }));
+  if (outline.length < 2 && sentences.length > 30) {
+    const parts = Math.min(12, Math.ceil(sentences.length / 25));
+    outline = Array.from({ length: parts }, (_, j) => { const i = Math.floor((j * sentences.length) / parts); return { title: `Part ${j + 1}: ${sentences[i].text.slice(0, 60)}`, i, level: 2, page: sentences[i].page, kind: "part" }; });
+  }
+  const chLabel = outline[0]?.kind === "h" ? "Chapters" : outline[0]?.kind === "p" ? (doc.pageLabel || "Page") + "s" : "Parts";
+  $("#tabCh").textContent = chLabel;
+  const pagesAreChapters = outline[0]?.kind === "p";
+  $("#tabPg").hidden = pageList.length < 2 || pagesAreChapters;
+  $("#tabCh").parentElement.hidden = $("#tabPg").hidden;
+  $("#gotoRow").hidden = pageList.length < 2;
+  $("#pager").hidden = pageList.length < 2;
+  $("#prevChBtn").hidden = $("#nextChBtn").hidden = outline.length < 2;
+  $("#gotoPage").max = doc.pages || 1;
+  $("#gotoPage").previousElementSibling.textContent = `Go to ${(doc.pageLabel || "page").toLowerCase()}`;
+  const ch = outline.map((o, j) => `<li class="lvl${Math.min(3, o.level)}" data-ch="${j}"><button type="button" data-go="${o.i}"><span class="t">${esc(o.title)}</span><span class="n">${o.kind !== "p" && o.page && doc.pages > 1 ? "p. " + o.page : ""}</span></button></li>`).join("");
+  $("#tocList").innerHTML = ch || `<li class="hint">This document has no chapters or headings.</li>`;
+  $("#tocSide").innerHTML = ch || `<li class="hint">No chapters or headings were found. Use the page buttons or search instead.</li>`;
+  $("#pageList").innerHTML = pageList.map(p => `<li data-pg="${p.page}"><button type="button" data-go="${p.i}"><span class="n">${p.page}</span><span class="t">${esc(p.title.slice(0, 90))}</span></button></li>`).join("");
+  // chapter marks on the progress bar
+  $("#progress").querySelectorAll(".tick").forEach(t => t.remove());
+  if (outline.length > 1 && outline.length <= 80) outline.slice(1).forEach(o => { const t = document.createElement("span"); t.className = "tick"; t.style.left = (o.i / Math.max(1, sentences.length - 1)) * 100 + "%"; $("#progress").appendChild(t); });
+  lastHere = -2;
+}
+function chapterAt(i) { let c = -1; for (let j = 0; j < outline.length; j++) { if (outline[j].i <= i) c = j; else break; } return c; }
+let lastHere = -2, lastPage = -1;
+function markHere(c) {
+  if (c !== lastHere) {
+    lastHere = c;
+    document.querySelectorAll("#tocList li, #tocSide li").forEach(li => li.classList.toggle("here", +li.dataset.ch === c));
+    const side = document.querySelector(`#tocSide li[data-ch="${c}"]`);
+    if (side && $("#contentsPanel").open) { const box = $("#tocSide"), r = side.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - 40; }
+  }
+  const pg = sentences[idx]?.page || 0;
+  if (pg !== lastPage) { lastPage = pg; document.querySelectorAll("#pageList li").forEach(li => li.classList.toggle("here", +li.dataset.pg === pg)); }
+}
+function updatePager() {
+  if (!doc || pageList.length < 2) return;
+  const pg = sentences[idx]?.page || 1;
+  $("#pagerLabel").textContent = `${doc.pageLabel === "Slide" ? "Slide" : doc.pageLabel === "Section" ? "Section" : "Page"} ${pg} / ${doc.pages}`;
+}
+function goTo(i) {
+  if (!sentences.length) return;
+  $("#resumeNote").innerHTML = "";
+  follow = true; $("#backPill").hidden = true;
+  const n = Math.max(0, Math.min(sentences.length - 1, i));
+  if (playing) playFrom(n); else setCurrent(n, true);
+}
+function chapterJump(d) {
+  if (outline.length < 2) return jump(d * 10);
+  const c = chapterAt(idx);
+  if (d < 0) {
+    if (c >= 0 && idx - outline[c].i > 2) return goTo(outline[c].i); // first press goes back to the start of this chapter
+    return goTo(c > 0 ? outline[c - 1].i : 0);
+  }
+  if (c + 1 < outline.length) goTo(outline[c + 1].i); else toast("You're in the last chapter.");
+}
+function pageJump(d) {
+  if (pageList.length < 2) return jump(d * 8);
+  const pg = sentences[idx]?.page || 1;
+  const pos = pageList.findIndex(p => p.page === pg);
+  if (d < 0 && pos >= 0 && idx - pageList[pos].i > 2) return goTo(pageList[pos].i);
+  const t = pageList[Math.max(0, Math.min(pageList.length - 1, (pos < 0 ? 0 : pos) + d))];
+  if (t) goTo(t.i);
+}
+function goToPage(n) {
+  const t = pageList.find(p => p.page >= n);
+  if (!t) return toast(`There's no ${(doc.pageLabel || "page").toLowerCase()} ${n} with text in this document.`);
+  if (t.page !== n) toast(`${doc.pageLabel || "Page"} ${n} has no text to read, so Lectern went to ${(doc.pageLabel || "page").toLowerCase()} ${t.page}.`);
+  goTo(t.i); $("#tocDlg").close();
+}
+function openContents(tab) {
+  showTab(tab || "ch");
+  $("#tocSearch").value = ""; $("#searchList").hidden = true;
+  $("#tocDlg").showModal();
+  const here = document.querySelector(tab === "pg" ? "#pageList li.here" : "#tocList li.here");
+  here?.scrollIntoView({ block: "center" });
+}
+function showTab(t) {
+  $("#tabCh").setAttribute("aria-selected", t === "ch"); $("#tabPg").setAttribute("aria-selected", t === "pg");
+  $("#tocList").hidden = t !== "ch"; $("#pageList").hidden = t !== "pg";
+}
+function runSearch(q) {
+  q = q.trim().toLowerCase();
+  const list = $("#searchList");
+  if (q.length < 2) { list.hidden = true; showTab($("#tabPg").getAttribute("aria-selected") === "true" ? "pg" : "ch"); return; }
+  $("#tocList").hidden = $("#pageList").hidden = true; list.hidden = false;
+  const hits = [];
+  for (let i = 0; i < sentences.length && hits.length < 40; i++) { const t = sentences[i].text, at = t.toLowerCase().indexOf(q); if (at >= 0) hits.push({ i, t, at }); }
+  list.innerHTML = hits.length ? hits.map(h => {
+    const a = Math.max(0, h.at - 50), snip = (a ? "…" : "") + esc(h.t.slice(a, h.at)) + "<mark>" + esc(h.t.slice(h.at, h.at + q.length)) + "</mark>" + esc(h.t.slice(h.at + q.length, h.at + q.length + 70)) + (h.at + q.length + 70 < h.t.length ? "…" : "");
+    const pg = sentences[h.i].page && doc.pages > 1 ? `p. ${sentences[h.i].page}` : "";
+    return `<li><button type="button" data-go="${h.i}"><span class="t snip">${snip}</span><span class="n">${pg}</span></button></li>`;
+  }).join("") : `<li class="hint">No matches for “${esc(q)}”.</li>`;
+}
 
 async function preview(role) {
   const id = $("#v-" + role).value;
@@ -1366,7 +1687,7 @@ function init() {
   $("#singleVoice").checked = settings.single;
   const syncSingle = () => ["heading", "quote"].forEach(r => ($("#row-" + r).hidden = settings.single));
   syncSingle();
-  if (innerWidth < 900) ["#voicesPanel", "#cleanPanel", "#displayPanel"].forEach(s => $(s).removeAttribute("open"));
+  if (innerWidth < 900) ["#contentsPanel", "#voicesPanel", "#cleanPanel", "#displayPanel"].forEach(s => $(s).removeAttribute("open"));
 
   fillVoiceSelects();
   if ("speechSynthesis" in window) {
@@ -1383,7 +1704,7 @@ function init() {
   $("#optSymbols").onchange = e => { settings.symbols = e.target.checked; saveSettings(); cache.clear(); };
   $("#optFigures").onchange = e => { settings.figures = e.target.checked; saveSettings(); document.querySelectorAll(".text .fig").forEach(f => f.classList.toggle("off", !settings.figures)); };
   $("#showSkipped").onchange = e => { settings.showSkipped = e.target.checked; saveSettings(); applySkipped(); };
-  $("#speed").onchange = e => { settings.speed = +e.target.value; saveSettings(); audio.playbackRate = settings.speed; updateProgress(); };
+  $("#speed").onchange = e => { settings.speed = +e.target.value; saveSettings(); players.forEach(a => (a.playbackRate = settings.speed)); updateProgress(); };
   $("#smaller").onclick = () => { settings.size = Math.max(14, settings.size - 1); saveSettings(); document.documentElement.style.setProperty("--read-size", settings.size + "px"); };
   $("#larger").onclick = () => { settings.size = Math.min(30, settings.size + 1); saveSettings(); document.documentElement.style.setProperty("--read-size", settings.size + "px"); };
 
@@ -1404,18 +1725,44 @@ function init() {
   addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("#drop").hidden = true; } });
   addEventListener("drop", e => { e.preventDefault(); dragDepth = 0; $("#drop").hidden = true; handleFile(e.dataTransfer.files[0]); });
 
-  $("#text").addEventListener("click", e => { const s = e.target.closest(".s"); if (s) { $("#resumeNote").innerHTML = ""; playFrom(+s.dataset.i); } });
+  $("#text").addEventListener("click", e => { const s = e.target.closest(".s"); if (s) { $("#resumeNote").innerHTML = ""; follow = true; $("#backPill").hidden = true; playFrom(+s.dataset.i); } });
   $("#playBtn").onclick = toggle;
   $("#prevBtn").onclick = () => jump(-1);
   $("#nextBtn").onclick = () => jump(1);
-  const seek = x => { const r = $("#progress").getBoundingClientRect(); const n = Math.round(((x - r.left) / r.width) * (sentences.length - 1)); if (playing) playFrom(n); else setCurrent(n, true); };
+  $("#prevChBtn").onclick = () => chapterJump(-1);
+  $("#nextChBtn").onclick = () => chapterJump(1);
+  $("#prevPgBtn").onclick = () => pageJump(-1);
+  $("#nextPgBtn").onclick = () => pageJump(1);
+  $("#pagerLabel").onclick = () => openContents("pg");
+  $("#tocBtn").onclick = () => openContents("ch");
+  $("#tocMore").onclick = () => openContents(pageList.length > 1 ? "pg" : "ch");
+  $("#tocClose").onclick = () => $("#tocDlg").close();
+  $("#tabCh").onclick = () => { $("#tocSearch").value = ""; $("#searchList").hidden = true; showTab("ch"); };
+  $("#tabPg").onclick = () => { $("#tocSearch").value = ""; $("#searchList").hidden = true; showTab("pg"); };
+  let searchTimer; $("#tocSearch").addEventListener("input", e => { clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch(e.target.value), 180); });
+  $("#gotoBtn").onclick = () => { const n = parseInt($("#gotoPage").value, 10); if (n > 0) goToPage(n); };
+  $("#gotoPage").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("#gotoBtn").click(); } });
+  const onGo = e => { const b = e.target.closest("[data-go]"); if (!b) return; goTo(+b.dataset.go); if ($("#tocDlg").open) $("#tocDlg").close(); };
+  $("#tocDlg").addEventListener("click", e => { if (e.target === $("#tocDlg")) $("#tocDlg").close(); else onGo(e); });
+  $("#tocSide").addEventListener("click", onGo);
+  // when you scroll away while it's reading, stop pulling the page back and offer a way back instead
+  const userScroll = () => { if (playing && follow) { follow = false; $("#backPill").hidden = false; } };
+  addEventListener("wheel", userScroll, { passive: true });
+  addEventListener("touchmove", userScroll, { passive: true });
+  $("#backPill").onclick = () => { follow = true; $("#backPill").hidden = true; sentences[idx]?.el.scrollIntoView({ block: "center", behavior: "smooth" }); };
+  const seek = x => { const r = $("#progress").getBoundingClientRect(); goTo(Math.round(((x - r.left) / r.width) * (sentences.length - 1))); };
   $("#progress").addEventListener("click", e => seek(e.clientX));
   $("#progress").addEventListener("keydown", e => { if (e.key === "ArrowRight") { jump(5); e.preventDefault(); } if (e.key === "ArrowLeft") { jump(-5); e.preventDefault(); } });
   addEventListener("keydown", e => {
     if (e.target.closest("input, textarea, select, dialog, [role=slider]")) return;
     if (e.code === "Space") { e.preventDefault(); toggle(); }
+    else if (e.key === "ArrowRight" && e.shiftKey) chapterJump(1);
+    else if (e.key === "ArrowLeft" && e.shiftKey) chapterJump(-1);
     else if (e.key === "ArrowRight") jump(1);
     else if (e.key === "ArrowLeft") jump(-1);
+    else if (e.key === "PageDown") { e.preventDefault(); pageJump(1); }
+    else if (e.key === "PageUp") { e.preventDefault(); pageJump(-1); }
+    else if (e.key === "c" || e.key === "C") openContents("ch");
   });
   $("#recentList").addEventListener("click", e => {
     const b = e.target.closest("[data-recent]"); if (!b) return;
@@ -1436,14 +1783,14 @@ function init() {
     const act = (n, f) => { try { navigator.mediaSession.setActionHandler(n, f); } catch {} };
     act("play", () => { if (!playing || pausedAudio) toggle(); });
     act("pause", () => { if (playing && !pausedAudio) toggle(); });
-    act("nexttrack", () => jump(1)); act("previoustrack", () => jump(-1));
-    act("seekforward", () => jump(5)); act("seekbackward", () => jump(-5));
+    act("nexttrack", () => chapterJump(1)); act("previoustrack", () => chapterJump(-1));
+    act("seekforward", () => jump(3)); act("seekbackward", () => jump(-3));
   }
   // iPhone only lets a page make sound after a tap, so the first tap quietly unlocks audio and speech
   const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
   const unlock = () => {
     removeEventListener("pointerdown", unlock, true); removeEventListener("keydown", unlock, true);
-    try { if (!audio.src) { audio.src = SILENT; audio.play()?.then(() => { if (audio.src.startsWith("data:")) audio.pause(); }).catch(() => {}); } } catch {}
+    players.forEach(a => { try { if (!a.src) { a.src = SILENT; a.play()?.then(() => { if (a.src.startsWith("data:")) a.pause(); }).catch(() => {}); } } catch {} });
     try { if (IOS && "speechSynthesis" in window && !speechSynthesis.speaking) speechSynthesis.speak(new SpeechSynthesisUtterance(" ")); } catch {}
   };
   addEventListener("pointerdown", unlock, true); addEventListener("keydown", unlock, true);

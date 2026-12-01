@@ -13,6 +13,8 @@ Lectern is a free read-aloud document reader that works on both phones and compu
 - Reads arrows and symbols as words, and announces images, diagrams and charts.
 - Highlights each sentence and word as it is read, at speeds from 0.75× to 3×.
 - Remembers the page and sentence you reached in each document.
+- Lets you move by chapter, by page or by sentence, jump straight to a page number, and search the whole document from the Contents panel.
+- Plays seamlessly: silences are trimmed, blank lines and stray symbols are passed over, and the next sentence is always ready before the current one ends.
 - Keeps reading when you switch apps or lock your phone, when a natural voice is selected, and adds play, pause and skip controls to the lock screen.
 
 ## Using it on an iPhone
