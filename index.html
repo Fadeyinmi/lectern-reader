@@ -149,6 +149,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .dot.failed { background: var(--skip); }
 .bar { height: 6px; background: var(--line); border-radius: 999px; overflow: hidden; }
 .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.keyrow { display: flex; gap: 6px; }
+.keyrow input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 7px 8px; }
 .skiplist { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .skiplist li { display: flex; gap: 8px; justify-content: space-between; font-size: 12.5px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
 .skiplist li span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -282,6 +284,12 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10
         <div class="voice-row" id="row-quote">
           <span class="label">Quotes and dialogue</span>
           <div class="line"><select id="v-quote" aria-label="Quotes and dialogue voice"></select><button class="btn small" type="button" data-preview="quote">Hear</button></div>
+        </div>
+        <div class="engine" id="cloudBox">
+          <div class="engine-head"><span class="dot" id="cloudDot"></span><span id="cloudTitle">Cloud voices: smoothest and most natural</span></div>
+          <p class="hint" id="cloudHint">Google's voices are prepared in a fraction of a second, so reading flows without pauses, even on a phone. Paste your Google Cloud key here to use them. It is saved only on this device and sent only to Google.</p>
+          <div class="keyrow"><input type="password" id="cloudKey" placeholder="Google Cloud API key" autocomplete="off" spellcheck="false" aria-label="Google Cloud API key"><button class="btn small" type="button" id="cloudSave">Connect</button></div>
+          <button class="btn small" type="button" id="cloudRemove" hidden>Remove key from this device</button>
         </div>
         <div class="engine" id="engine">
           <div class="engine-head"><span class="dot" id="engineDot"></span><span id="engineTitle">Natural voices not downloaded yet</span></div>
@@ -830,6 +838,7 @@ const saveSettings = () => store.set("settings", settings);
 function voiceLabel(id) {
   if (!id) return "";
   if (id.startsWith("k:")) { const v = KOKORO.find(k => k[0] === id.slice(2)); return v ? `${v[1]} (${v[2]})` : id; }
+  if (id.startsWith("g:")) return cloudLabel(id.slice(2));
   const v = deviceVoices.find(v => v.voiceURI === id.slice(2)); return v ? v.name : "Device voice";
 }
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -845,10 +854,11 @@ function fillVoiceSelects() {
   const natOpts = KOKORO.map(([id, n, d]) => `<option value="k:${id}">${n} (${d})</option>`).join("");
   const dv = [...deviceVoices].sort((a, b) => (/^en/i.test(b.lang) - /^en/i.test(a.lang)) || (voiceRank(b) - voiceRank(a)) || a.name.localeCompare(b.name));
   const devOpts = dv.map(v => `<option value="d:${esc(v.voiceURI)}">${esc(v.name)} (${esc(v.lang)})${isNatural(v) ? " ★" : ""}</option>`).join("");
-  const kLabel = Kokoro.state === "failed" ? "Natural voices (unavailable here)" : "Natural voices (free, Kokoro)";
+  const kLabel = Kokoro.state === "failed" ? "Natural voices (unavailable here)" : "Natural voices (free, prepared on this device)";
+  const cloudOpts = Cloud.state === "ready" ? `<optgroup label="Cloud voices (Google, no pauses)">${Cloud.voices.map(v => `<option value="g:${esc(v.name)}">${esc(cloudLabel(v.name))}</option>`).join("")}</optgroup>` : "";
   ROLES.forEach(r => {
     const sel = $("#v-" + r);
-    sel.innerHTML = `<optgroup label="${kLabel}"${Kokoro.state === "failed" ? " disabled" : ""}>${natOpts}</optgroup>` + (devOpts ? `<optgroup label="Voices on this device">${devOpts}</optgroup>` : "");
+    sel.innerHTML = cloudOpts + `<optgroup label="${kLabel}"${Kokoro.state === "failed" ? " disabled" : ""}>${natOpts}</optgroup>` + (devOpts ? `<optgroup label="Voices on this device">${devOpts}</optgroup>` : "");
     sel.value = settings.cast[r];
     if (sel.value !== settings.cast[r]) sel.selectedIndex = 0;
   });
@@ -871,7 +881,106 @@ function loadDeviceVoices() {
 function voiceFor(role) {
   let id = settings.single ? settings.cast.narrator : settings.cast[role] || settings.cast.narrator;
   if (id.startsWith("k:") && Kokoro.state === "failed") id = bestDeviceVoice() || id;
+  if (id.startsWith("g:") && Cloud.state !== "ready") id = bestDeviceVoice() || id;
   return id;
+}
+
+/* ---------- Cloud voices (Google Cloud Text-to-Speech, called directly from this page with your own key) ---------- */
+const REGION = { GB: "British", US: "American", AU: "Australian", IE: "Irish", IN: "Indian" };
+function cloudLabel(name) {
+  const v = Cloud.voices.find(x => x.name === name);
+  const parts = name.split("-"), region = REGION[parts[1]] || parts[1];
+  const tier = /Chirp3-HD/.test(name) ? "HD" : /Neural2/.test(name) ? "Neural" : /Studio/.test(name) ? "Studio" : "WaveNet";
+  const short = /Chirp3-HD/.test(name) ? parts.slice(4).join(" ") : parts.slice(2).join(" ");
+  const g = v?.gender === "FEMALE" ? "female" : v?.gender === "MALE" ? "male" : "";
+  return `${short} (${region}${g ? ", " + g : ""}, ${tier})`;
+}
+const Cloud = {
+  key: "", state: "off", voices: [], reason: "", active: 0, queue: [],
+  async connect(key, quiet) {
+    this.key = (key || "").trim();
+    if (!this.key) return;
+    this.state = "loading"; this.reason = ""; renderCloud();
+    try {
+      const r = await fetch(`https://texttospeech.googleapis.com/v1/voices?key=${encodeURIComponent(this.key)}`);
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error?.message || `Google replied with error ${r.status}.`);
+      const tierRank = n => (/Chirp3-HD/.test(n) ? 0 : /Studio/.test(n) ? 1 : /Neural2/.test(n) ? 2 : 3);
+      const regRank = l => ["en-GB", "en-US", "en-AU", "en-IE", "en-IN"].indexOf(l);
+      this.voices = (j.voices || [])
+        .map(v => ({ name: v.name, lang: v.languageCodes?.[0] || "", gender: v.ssmlGender }))
+        .filter(v => regRank(v.lang) >= 0 && /Chirp3-HD|Studio|Neural2|Wavenet/.test(v.name))
+        .sort((a, b) => regRank(a.lang) - regRank(b.lang) || tierRank(a.name) - tierRank(b.name) || a.name.localeCompare(b.name));
+      if (!this.voices.length) throw new Error("Google didn't return any English voices for this key.");
+      store.set("gkey", this.key);
+      this.state = "ready";
+      const usesCloud = ROLES.some(r => settings.cast[r]?.startsWith("g:") && this.voices.some(v => "g:" + v.name === settings.cast[r]));
+      if (!usesCloud) {
+        const gb = this.voices.filter(v => v.lang === "en-GB" && /Chirp3-HD/.test(v.name));
+        const pool = gb.length >= 2 ? gb : this.voices;
+        const f = pool.filter(v => v.gender === "FEMALE"), m = pool.filter(v => v.gender === "MALE");
+        settings.cast = { narrator: "g:" + (f[0] || pool[0]).name, heading: "g:" + (m[0] || pool[1] || pool[0]).name, quote: "g:" + (f[1] || f[0] || pool[0]).name };
+        settings.chosen = true; saveSettings();
+      }
+      if (!quiet) toast(`Connected. Lectern is now reading with Google's voices, starting with ${voiceLabel(settings.cast.narrator)}.`);
+    } catch (err) {
+      this.state = "failed"; this.reason = String(err.message || err);
+      if (!quiet) toast("Google didn't accept that key: " + this.reason, 9000);
+    }
+    renderCloud(); fillVoiceSelects(); updateNowVoice();
+  },
+  forget() { store.del("gkey"); this.key = ""; this.state = "off"; this.voices = []; this.queue.splice(0).forEach(j => j.rej(new Error("removed"))); renderCloud(); fillVoiceSelects(); updateNowVoice(); },
+  fail(msg) {
+    if (this.state !== "ready") return;
+    this.state = "failed"; this.reason = msg;
+    this.queue.splice(0).forEach(j => j.rej(new Error(msg)));
+    toast(/quota|429/i.test(msg) ? "Google's voice allowance has run out for now, so Lectern switched to your device voices." : "Google stopped accepting the key (" + msg + "), so Lectern switched to your device voices.", 9000);
+    renderCloud(); fillVoiceSelects(); updateNowVoice();
+  },
+  synth(text, voice, k = -1) {
+    if (this.state !== "ready") return Promise.reject(new Error("cloud voices are off"));
+    return new Promise((res, rej) => { this.queue.push({ text, voice, k, res, rej }); this.pump(); });
+  },
+  pump() {
+    // up to three sentences are prepared at once, the one being read first
+    const rank = j => (j.k < 0 ? -1 : j.k - idx);
+    while (this.active < 3 && this.queue.length) {
+      this.queue.sort((a, b) => rank(a) - rank(b));
+      const j = this.queue.shift(); this.active++;
+      this.run(j).then(j.res, j.rej).finally(() => { this.active--; this.pump(); });
+    }
+  },
+  prune(from, to) { this.queue = this.queue.filter(j => { const keep = j.k < 0 || (j.k >= from && j.k <= to); if (!keep) j.rej(new Error("dropped")); return keep; }); },
+  async run(j) {
+    const lang = j.voice.split("-").slice(0, 2).join("-");
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
+    try {
+      const r = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(this.key)}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
+        body: JSON.stringify({ input: { text: j.text }, voice: { languageCode: lang, name: j.voice }, audioConfig: { audioEncoding: "MP3" } })
+      });
+      const body = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const m = body.error?.message || `error ${r.status}`;
+        if (r.status === 401 || r.status === 403 || (r.status === 400 && /api key/i.test(m))) this.fail(m);
+        else if (r.status === 429) this.fail("quota");
+        throw new Error(m);
+      }
+      const bin = atob(body.audioContent || ""), u8 = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      if (!u8.length) return { url: null, dur: 0 };
+      return { url: URL.createObjectURL(new Blob([u8], { type: "audio/mpeg" })), dur: 0 };
+    } finally { clearTimeout(timer); }
+  }
+};
+function renderCloud() {
+  const st = Cloud.state;
+  $("#cloudDot").className = "dot " + (st === "ready" ? "ready" : st === "loading" ? "loading" : st === "failed" ? "failed" : "");
+  $("#cloudTitle").textContent = st === "ready" ? `Cloud voices connected (${Cloud.voices.length} English voices)` : st === "loading" ? "Connecting to Google…" : st === "failed" ? "Cloud voices not connected" : "Cloud voices: smoothest and most natural";
+  if (st === "failed") $("#cloudHint").textContent = "Google said: " + Cloud.reason + " Check that the key is copied in full and that the Cloud Text-to-Speech API is switched on for it. Lectern is using your device voices meanwhile.";
+  else if (st === "ready") $("#cloudHint").textContent = "Choose any voice marked HD for the most natural sound. Google gives a free allowance each month (about 1 million characters for HD voices), which is roughly two long novels.";
+  $("#cloudKey").parentElement.hidden = st === "ready";
+  $("#cloudRemove").hidden = st !== "ready";
 }
 
 /* ---------- Kokoro engine (runs in a Web Worker, entirely in the browser) ---------- */
@@ -991,7 +1100,7 @@ const Kokoro = {
     this.rtf = this.rtfN ? this.rtf * 0.7 + r * 0.3 : r; this.rtfN++;
     if (this.rtfN >= 4 && !this.warned && this.rtf * settings.speed > 1.05) {
       this.warned = true;
-      toast("This device prepares the natural voice a little slower than it reads, so you may hear short gaps. Lectern now prepares more sentences ahead. For perfectly smooth reading on this device, choose a voice from \"Voices on this device\".", 9000);
+      toast("This device prepares the natural voices more slowly than it reads, so there will be short pauses. For reading without pauses, connect the cloud voices in the Voices panel, or choose a voice from \"Voices on this device\".", 10000);
       $("#engineHint").textContent = `This device prepares speech at about ${(1 / this.rtf).toFixed(1)}× real time, so there can be short gaps at higher speeds. Chrome or Edge on a computer is usually fastest.`;
     }
   },
@@ -1327,26 +1436,28 @@ const speakable = t => {
 function audioFor(k, voice) {
   const key = k + "|" + voice;
   if (!cache.has(key)) {
-    const p = Kokoro.synth(speakable(sentences[k].text), voice.slice(2), k);
+    const text = speakable(sentences[k].text);
+    const p = voice.startsWith("g:") ? Cloud.synth(text, voice.slice(2), k) : Kokoro.synth(text, voice.slice(2), k);
     p.catch(() => { if (cache.get(key) === p) cache.delete(key); });
     cache.set(key, p);
   }
   return cache.get(key);
 }
+const audioReady = v => (v.startsWith("k:") && Kokoro.state === "ready") || (v.startsWith("g:") && Cloud.state === "ready");
 function prefetch(from) {
-  const depth = Kokoro.depth();
-  Kokoro.prune(from - 1, from + depth + 4);
+  const depth = Math.max(Kokoro.depth(), 6);
+  Kokoro.prune(from - 1, from + depth + 4); Cloud.prune(from - 1, from + depth + 4);
   for (let k = from, got = 0; k < sentences.length && got < depth; k++) {
     if (!isSpeakable(k)) continue;
     got++;
-    const v = voiceFor(sentences[k].role); if (v.startsWith("k:")) audioFor(k, v).catch(() => {});
+    const v = voiceFor(sentences[k].role); if (audioReady(v)) audioFor(k, v).catch(() => {});
   }
   for (const key of cache.keys()) { const k = +key.split("|")[0]; if (k < from - 3) { cache.get(key).then(a => URL.revokeObjectURL(a.url)).catch(() => {}); cache.delete(key); } }
 }
 
 function preloadNext(k, tok) {
   const n = nextSpeakable(k + 1); if (n < 0) return;
-  const v = voiceFor(sentences[n].role); if (!v.startsWith("k:") || Kokoro.state !== "ready") return;
+  const v = voiceFor(sentences[n].role); if (!audioReady(v)) return;
   audioFor(n, v).then(a2 => {
     if (tok !== token || !a2.url) return;
     const spare = players[1 - cur];
@@ -1359,9 +1470,9 @@ async function speakKokoro(k, voice, tok) {
   const s = sentences[k];
   let a;
   if (devQ) { speechSynthesis.cancel(); lastCancel = Date.now(); devQ = null; }
-  if (Kokoro.state === "idle") Kokoro.load().catch(() => {});
-  if (Kokoro.state !== "ready") {
-    // still downloading: read this sentence with the device voice rather than wait in silence
+  if (voice.startsWith("k:") && Kokoro.state === "idle") Kokoro.load().catch(() => {});
+  if (!audioReady(voice)) {
+    // natural voices still downloading or cloud not connected: read this sentence with the device voice rather than wait in silence
     updateNowVoice();
     return speakDevice(k, bestDeviceVoice() || "d:", tok, true);
   }
@@ -1395,7 +1506,8 @@ async function speakKokoro(k, voice, tok) {
     let lastT = -1, still = 0;
     guard = setInterval(() => {
       if (pausedAudio) { still = 0; return; }
-      if (audio.ended || audio.currentTime >= a.dur - 0.05) return res();
+      const D = a.dur || audio.duration || Infinity;
+      if (audio.ended || audio.currentTime >= D - 0.05) return res();
       if (audio.currentTime === lastT) { if ((still += 1) >= 6) res(); } else still = 0;
       lastT = audio.currentTime;
     }, 1000);
@@ -1427,8 +1539,8 @@ function makeUtterance(k, voice, tok) {
 /* the voice that will really read sentence n: a device voice, or null when the natural voice will */
 function deviceVoiceFor(n) {
   const v = voiceFor(sentences[n].role);
-  if (!v.startsWith("k:")) return v;
-  return Kokoro.state === "ready" ? null : bestDeviceVoice() || "d:";
+  if (!v.startsWith("k:") && !v.startsWith("g:")) return v;
+  return audioReady(v) ? null : bestDeviceVoice() || "d:";
 }
 function queueNextDevice(k, tok) {
   const n = nextSpeakable(k + 1); if (n < 0 || (devQ && devQ.k === n)) return;
@@ -1653,7 +1765,8 @@ async function preview(role) {
       }
       await speakKokoro(0, id, tok);
     }
-    else await speakDevice(0, id.startsWith("k:") ? bestDeviceVoice() : id, tok);
+    else if (id.startsWith("g:") && Cloud.state === "ready") await speakKokoro(0, id, tok);
+    else await speakDevice(0, id.startsWith("k:") || id.startsWith("g:") ? bestDeviceVoice() || "d:" : id, tok);
   } finally { sentences = saved; cache.forEach((p, k) => { if (k.startsWith("0|")) cache.delete(k); }); if (tok === token) updateProgress(); }
 }
 
@@ -1699,6 +1812,11 @@ function init() {
   $("#singleVoice").onchange = e => { settings.single = e.target.checked; saveSettings(); syncSingle(); updateNowVoice(); };
   document.querySelectorAll("[data-preview]").forEach(b => (b.onclick = () => preview(b.dataset.preview)));
   $("#engineLoad").onclick = () => Kokoro.load().catch(() => {});
+  $("#cloudSave").onclick = () => { const k = $("#cloudKey").value.trim(); if (!k) return toast("Paste your Google Cloud key into the box first."); Cloud.connect(k); $("#cloudKey").value = ""; };
+  $("#cloudKey").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("#cloudSave").click(); } });
+  $("#cloudRemove").onclick = () => { Cloud.forget(); toast("The key was removed from this device."); };
+  renderCloud();
+  { const saved = store.get("gkey", ""); if (saved) Cloud.connect(saved, true); }
   $("#optSymbols").checked = settings.symbols;
   $("#optFigures").checked = settings.figures;
   $("#optSymbols").onchange = e => { settings.symbols = e.target.checked; saveSettings(); cache.clear(); };

@@ -17,6 +17,10 @@ Lectern is a free read-aloud document reader that works on both phones and compu
 - Plays seamlessly: silences are trimmed, blank lines and stray symbols are passed over, and the next sentence is always ready before the current one ends.
 - Keeps reading when you switch apps or lock your phone, when a natural voice is selected, and adds play, pause and skip controls to the lock screen.
 
+## Cloud voices for reading without pauses
+
+The free natural voices are prepared on your own device, and on phones and slower computers that can be slower than speech, which causes short pauses. For reading that never pauses, connect Google's cloud voices: create a Google Cloud API key with the Cloud Text-to-Speech API switched on, then paste it into **Voices → Cloud voices**. The key is saved only on your device and sent only to Google. Google gives a free allowance each month; check Google's pricing page for the current figures.
+
 ## Using it on an iPhone
 
 Open the link in Safari, tap the Share button and choose **Add to Home Screen**. The first time you play a natural voice, about 88 MB is downloaded once, so Wi-Fi is best.
