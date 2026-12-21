@@ -150,6 +150,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .bar { height: 6px; background: var(--line); border-radius: 999px; overflow: hidden; }
 .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 .keyrow { display: flex; gap: 6px; }
+details.engine > summary { list-style: none; cursor: pointer; }
+details.engine > summary::-webkit-details-marker { display: none; }
+.ollama-form { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.panel .body, .engine { grid-template-columns: minmax(0, 1fr); }
+.keyrow input { width: 0; }
+.engine code { font-size: 11.5px; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 0 3px; word-break: break-all; }
 .keyrow input { flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 7px 8px; }
 .skiplist { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .skiplist li { display: flex; gap: 8px; justify-content: space-between; font-size: 12.5px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
@@ -285,17 +291,27 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10
           <span class="label">Quotes and dialogue</span>
           <div class="line"><select id="v-quote" aria-label="Quotes and dialogue voice"></select><button class="btn small" type="button" data-preview="quote">Hear</button></div>
         </div>
-        <div class="engine" id="cloudBox">
-          <div class="engine-head"><span class="dot" id="cloudDot"></span><span id="cloudTitle">Cloud voices: smoothest and most natural</span></div>
-          <p class="hint" id="cloudHint">Google's voices are prepared in a fraction of a second, so reading flows without pauses, even on a phone. Paste your Google Cloud key here to use them. It is saved only on this device and sent only to Google.</p>
-          <div class="keyrow"><input type="password" id="cloudKey" placeholder="Google Cloud API key" autocomplete="off" spellcheck="false" aria-label="Google Cloud API key"><button class="btn small" type="button" id="cloudSave">Connect</button></div>
-          <button class="btn small" type="button" id="cloudRemove" hidden>Remove key from this device</button>
+        <div class="engine" id="piperBox">
+          <div class="engine-head"><span class="dot" id="piperDot"></span><span id="piperTitle">Natural voices not downloaded yet</span></div>
+          <div class="bar" id="piperBar" hidden><i id="piperFill"></i></div>
+          <p class="hint" id="piperHint"></p>
+          <button class="btn small" type="button" id="piperLoad">Download natural voices now</button>
         </div>
-        <div class="engine" id="engine">
-          <div class="engine-head"><span class="dot" id="engineDot"></span><span id="engineTitle">Natural voices not downloaded yet</span></div>
-          <div class="bar" id="engineBar" hidden><i id="engineFill"></i></div>
-          <p class="hint" id="engineHint">The natural voices use Kokoro, a free open-source voice model that runs inside your browser. It downloads once (about 90 MB) the first time you play one of them.</p>
-          <button class="btn small" type="button" id="engineLoad">Download natural voices now</button>
+        <details class="engine" id="ollamaBox">
+          <summary class="engine-head"><span class="dot" id="ollamaDot"></span><span id="ollamaTitle">Ollama on this computer (optional)</span></summary>
+          <p class="hint" id="ollamaHint"></p>
+          <div id="ollamaForm" class="ollama-form">
+            <p class="hint">1. In Terminal, run <code>ollama pull phonon</code>.<br>2. Allow this page to talk to Ollama by running <code id="ollamaOrigins">launchctl setenv OLLAMA_ORIGINS "*"</code>, then quit and reopen Ollama.<br>3. Press Connect. Chrome or Edge may ask to let this page reach devices on your network, which you should allow.</p>
+            <div class="keyrow"><input type="text" id="ollamaUrl" value="http://localhost:11434" aria-label="Ollama address" spellcheck="false"><input type="text" id="ollamaModel" value="phonon" aria-label="Voice model" spellcheck="false" style="max-width:110px"></div>
+            <div class="keyrow"><input type="text" id="ollamaNames" placeholder="Voice names, comma separated (optional)" aria-label="Voice names" spellcheck="false"><button class="btn small" type="button" id="ollamaConnect">Connect</button></div>
+          </div>
+          <button class="btn small" type="button" id="ollamaRemove" hidden>Disconnect Ollama</button>
+        </details>
+        <div class="engine" id="kokoroBox">
+          <div class="engine-head"><span class="dot" id="kokoroDot"></span><span id="kokoroTitle">Kokoro voices (optional)</span></div>
+          <div class="bar" id="kokoroBar" hidden><i id="kokoroFill"></i></div>
+          <p class="hint" id="kokoroHint"></p>
+          <button class="btn small" type="button" id="kokoroLoad">Download Kokoro voices</button>
         </div>
         <p class="hint" id="bgNote">Lectern keeps reading when you switch to another tab, window or app, and you can pause or skip with your keyboard's media keys.</p>
       </div>
@@ -416,7 +432,10 @@ const LIB = {
   pdfWorker: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
   mammoth: "https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js",
   jszip: "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
-  kokoro: "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm"
+  kokoro: "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/+esm",
+  ort: "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/",
+  phonemize: "https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1.0.3/dist/piper-DeOu3H9E.js",
+  phonemizeData: "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize"
 };
 function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
 
@@ -819,29 +838,51 @@ async function parseFile(file, status) {
 }
 
 /* ---------- Voices ---------- */
+/* Piper: free, open-source neural voices that run in the browser several times faster than real time. */
+const PIPER_BASE = "https://huggingface.co/rhasspy/piper-voices/resolve/main/en/";
+const PIPER = [
+  ["jenny", "Jenny", "British, female", "en_GB/jenny_dioco/medium/en_GB-jenny_dioco-medium.onnx", 0],
+  ["alan", "Alan", "British, male", "en_GB/alan/medium/en_GB-alan-medium.onnx", 0],
+  ["alba", "Alba", "Scottish, female", "en_GB/alba/medium/en_GB-alba-medium.onnx", 0],
+  ["cori", "Cori", "British, female", "en_GB/cori/medium/en_GB-cori-medium.onnx", 0],
+  ["northern", "Northern", "Northern English, male", "en_GB/northern_english_male/medium/en_GB-northern_english_male-medium.onnx", 0],
+  ["prudence", "Prudence", "British, female", "en_GB/semaine/medium/en_GB-semaine-medium.onnx", 0],
+  ["poppy", "Poppy", "British, female", "en_GB/semaine/medium/en_GB-semaine-medium.onnx", 3],
+  ["spike", "Spike", "British, male", "en_GB/semaine/medium/en_GB-semaine-medium.onnx", 1],
+  ["obadiah", "Obadiah", "British, male", "en_GB/semaine/medium/en_GB-semaine-medium.onnx", 2],
+  ["lessac", "Lessac", "American, female", "en_US/lessac/medium/en_US-lessac-medium.onnx", 0],
+  ["ryan", "Ryan", "American, male", "en_US/ryan/medium/en_US-ryan-medium.onnx", 0],
+  ["amy", "Amy", "American, female", "en_US/amy/medium/en_US-amy-medium.onnx", 0]
+];
 const KOKORO = [
   ["bf_emma", "Emma", "British, female"], ["bf_isabella", "Isabella", "British, female"], ["bf_alice", "Alice", "British, female"], ["bf_lily", "Lily", "British, female"],
   ["bm_george", "George", "British, male"], ["bm_fable", "Fable", "British, male"], ["bm_lewis", "Lewis", "British, male"], ["bm_daniel", "Daniel", "British, male"],
   ["af_heart", "Heart", "American, female"], ["af_bella", "Bella", "American, female"], ["af_nicole", "Nicole", "American, female"], ["af_sarah", "Sarah", "American, female"],
-  ["af_aoede", "Aoede", "American, female"], ["af_kore", "Kore", "American, female"], ["af_nova", "Nova", "American, female"], ["af_sky", "Sky", "American, female"],
-  ["am_michael", "Michael", "American, male"], ["am_fenrir", "Fenrir", "American, male"], ["am_puck", "Puck", "American, male"], ["am_adam", "Adam", "American, male"],
-  ["am_eric", "Eric", "American, male"], ["am_liam", "Liam", "American, male"], ["am_onyx", "Onyx", "American, male"], ["am_echo", "Echo", "American, male"]
+  ["am_michael", "Michael", "American, male"], ["am_fenrir", "Fenrir", "American, male"], ["am_puck", "Puck", "American, male"], ["am_adam", "Adam", "American, male"]
 ];
 let deviceVoices = [];
 const ROLES = ["narrator", "heading", "quote"];
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const DEFAULT_CAST = IOS ? { narrator: "p:jenny", heading: "p:jenny", quote: "p:jenny" } : { narrator: "p:jenny", heading: "p:alan", quote: "p:jenny" };
 const settings = Object.assign({
-  cast: { narrator: "k:bf_emma", heading: "k:bm_george", quote: "k:af_heart" },
+  cast: { ...DEFAULT_CAST },
   single: false, speed: 1, size: 19, showSkipped: false, symbols: true, figures: true
 }, store.get("settings", {}));
+// Version 6 moved to free voices only: the paid Google voices are gone, and older choices move to the new default
+if ((settings.engineVersion || 0) < 6) {
+  ROLES.forEach(r => { const v = settings.cast[r] || ""; if (v.startsWith("g:") || (v.startsWith("d:") && !settings.chosen) || (v.startsWith("k:") && !settings.chosen)) settings.cast[r] = DEFAULT_CAST[r]; });
+  settings.engineVersion = 6; store.set("settings", settings);
+}
+store.del("gkey"); // a Google key saved by an earlier version is removed from this device
 const saveSettings = () => store.set("settings", settings);
 
 function voiceLabel(id) {
   if (!id) return "";
-  if (id.startsWith("k:")) { const v = KOKORO.find(k => k[0] === id.slice(2)); return v ? `${v[1]} (${v[2]})` : id; }
-  if (id.startsWith("g:")) return cloudLabel(id.slice(2));
+  if (id.startsWith("p:")) { const v = PIPER.find(k => k[0] === id.slice(2)); return v ? `${v[1]} (${v[2]})` : id; }
+  if (id.startsWith("k:")) { const v = KOKORO.find(k => k[0] === id.slice(2)); return v ? `${v[1]} (${v[2]}, Kokoro)` : id; }
+  if (id.startsWith("o:")) return id.length > 2 ? `${id.slice(2)} (Ollama)` : "Ollama default voice";
   const v = deviceVoices.find(v => v.voiceURI === id.slice(2)); return v ? v.name : "Device voice";
 }
-const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const NOVELTY = /com\.apple\.speech\.synthesis\.voice\.(?!(daniel|samantha|karen|moira|tessa|alex|fiona|serena|kate|oliver|veena|rishi))/i;
 function voiceRank(v) { const s = v.name + " " + v.voiceURI; return /premium/i.test(s) ? 3 : /enhanced|natural|neural|online/i.test(s) ? 2 : /google/i.test(s) ? 1 : 0; }
 function isNatural(v) { return voiceRank(v) > 0; }
@@ -851,14 +892,17 @@ function bestDeviceVoice() {
   return pick ? "d:" + pick.voiceURI : null;
 }
 function fillVoiceSelects() {
-  const natOpts = KOKORO.map(([id, n, d]) => `<option value="k:${id}">${n} (${d})</option>`).join("");
+  const pOpts = PIPER.map(([id, n, d]) => `<option value="p:${id}">${n} (${d})</option>`).join("");
+  const kOpts = KOKORO.map(([id, n, d]) => `<option value="k:${id}">${n} (${d})</option>`).join("");
   const dv = [...deviceVoices].sort((a, b) => (/^en/i.test(b.lang) - /^en/i.test(a.lang)) || (voiceRank(b) - voiceRank(a)) || a.name.localeCompare(b.name));
   const devOpts = dv.map(v => `<option value="d:${esc(v.voiceURI)}">${esc(v.name)} (${esc(v.lang)})${isNatural(v) ? " ★" : ""}</option>`).join("");
-  const kLabel = Kokoro.state === "failed" ? "Natural voices (unavailable here)" : "Natural voices (free, prepared on this device)";
-  const cloudOpts = Cloud.state === "ready" ? `<optgroup label="Cloud voices (Google, no pauses)">${Cloud.voices.map(v => `<option value="g:${esc(v.name)}">${esc(cloudLabel(v.name))}</option>`).join("")}</optgroup>` : "";
+  const oOpts = Ollama.state === "ready" ? `<optgroup label="Ollama on this computer">${Ollama.voiceIds().map(v => `<option value="${esc(v)}">${esc(voiceLabel(v))}</option>`).join("")}</optgroup>` : "";
+  const grp = (label, eng, opts) => `<optgroup label="${label}${eng.state === "failed" ? " (unavailable here)" : ""}"${eng.state === "failed" ? " disabled" : ""}>${opts}</optgroup>`;
   ROLES.forEach(r => {
     const sel = $("#v-" + r);
-    sel.innerHTML = cloudOpts + `<optgroup label="${kLabel}"${Kokoro.state === "failed" ? " disabled" : ""}>${natOpts}</optgroup>` + (devOpts ? `<optgroup label="Voices on this device">${devOpts}</optgroup>` : "");
+    sel.innerHTML = grp("Natural voices (free, quick, prepared on this device)", Piper, pOpts) + oOpts +
+      (devOpts ? `<optgroup label="Voices on this device">${devOpts}</optgroup>` : "") +
+      grp("Kokoro voices (free, richer, best on a fast computer)", Kokoro, kOpts);
     sel.value = settings.cast[r];
     if (sel.value !== settings.cast[r]) sel.selectedIndex = 0;
   });
@@ -868,123 +912,107 @@ function loadDeviceVoices() {
   const v = speechSynthesis.getVoices().filter(x => !NOVELTY.test(x.voiceURI));
   if (!v.length) return;
   deviceVoices = v;
-  // On iPhone the natural voice model is heavy, so start with the phone's best voices unless you've chosen otherwise
-  if (IOS && !settings.chosen) {
-    const en = deviceVoices.filter(x => /^en/i.test(x.lang)).sort((a, b) => voiceRank(b) - voiceRank(a) || (/GB/i.test(b.lang) - /GB/i.test(a.lang)));
-    const names = [], pick = [];
-    for (const x of en) { const n = x.name.split(" (")[0]; if (!names.includes(n)) { names.push(n); pick.push(x); } if (pick.length === 3) break; }
-    if (pick.length) settings.cast = { narrator: "d:" + pick[0].voiceURI, heading: "d:" + (pick[1] || pick[0]).voiceURI, quote: "d:" + (pick[2] || pick[0]).voiceURI };
-  }
   fillVoiceSelects(); updateNowVoice();
 }
-/* The voice actually used for a role, falling back to a device voice when the natural engine can't run. */
+const engineOf = id => (id.startsWith("p:") ? Piper : id.startsWith("k:") ? Kokoro : id.startsWith("o:") ? Ollama : null);
+/* The voice actually used for a role, falling back to a device voice when its engine can't run. */
 function voiceFor(role) {
   let id = settings.single ? settings.cast.narrator : settings.cast[role] || settings.cast.narrator;
-  if (id.startsWith("k:") && Kokoro.state === "failed") id = bestDeviceVoice() || id;
-  if (id.startsWith("g:") && Cloud.state !== "ready") id = bestDeviceVoice() || id;
+  const e = engineOf(id);
+  if (e && (e.state === "failed" || (e === Ollama && e.state !== "ready"))) {
+    // a broken engine hands over to the quick natural voices first, then to the device
+    id = e !== Piper && Piper.state !== "failed" ? DEFAULT_CAST[role] || "p:jenny" : bestDeviceVoice() || id;
+  }
   return id;
 }
+/* Every free voice model the current cast needs, so they can download one after the other */
+const castModels = () => [...new Set(ROLES.map(r => voiceFor(r)).filter(v => v.startsWith("p:")))];
 
-/* ---------- Cloud voices (Google Cloud Text-to-Speech, called directly from this page with your own key) ---------- */
-const REGION = { GB: "British", US: "American", AU: "Australian", IE: "Irish", IN: "Indian" };
-function cloudLabel(name) {
-  const v = Cloud.voices.find(x => x.name === name);
-  const parts = name.split("-"), region = REGION[parts[1]] || parts[1];
-  const tier = /Chirp3-HD/.test(name) ? "HD" : /Neural2/.test(name) ? "Neural" : /Studio/.test(name) ? "Studio" : "WaveNet";
-  const short = /Chirp3-HD/.test(name) ? parts.slice(4).join(" ") : parts.slice(2).join(" ");
-  const g = v?.gender === "FEMALE" ? "female" : v?.gender === "MALE" ? "male" : "";
-  return `${short} (${region}${g ? ", " + g : ""}, ${tier})`;
+/* ---------- In-browser voice engines (each runs in its own Web Worker) ---------- */
+const PIPER_WORKER = `
+const ORT = "${LIB.ort}", PH = "${LIB.phonemize}", PW = "${LIB.phonemizeData}";
+let ort = null, phmod = null, M = null, waiter = null;
+const models = new Map(); // path -> { sess, cfg } or a promise while loading
+let firstPath = null, last = 0;
+async function cachedFetch(url, onProgress) {
+  let cache = null;
+  try { cache = await caches.open("lectern-voices-v1"); const hit = await cache.match(url); if (hit) return await hit.arrayBuffer(); } catch {}
+  const r = await fetch(url);
+  if (!r.ok) throw new Error("download failed (" + r.status + ")");
+  const total = +(r.headers.get("Content-Length") || 0), reader = r.body.getReader(), parts = [];
+  let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; onProgress && onProgress(got, total); }
+  const blob = new Blob(parts);
+  try { cache && await cache.put(url, new Response(blob)); } catch {}
+  return await blob.arrayBuffer();
 }
-const Cloud = {
-  key: "", state: "off", voices: [], reason: "", active: 0, queue: [],
-  async connect(key, quiet) {
-    this.key = (key || "").trim();
-    if (!this.key) return;
-    this.state = "loading"; this.reason = ""; renderCloud();
-    try {
-      const r = await fetch(`https://texttospeech.googleapis.com/v1/voices?key=${encodeURIComponent(this.key)}`);
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error?.message || `Google replied with error ${r.status}.`);
-      const tierRank = n => (/Chirp3-HD/.test(n) ? 0 : /Studio/.test(n) ? 1 : /Neural2/.test(n) ? 2 : 3);
-      const regRank = l => ["en-GB", "en-US", "en-AU", "en-IE", "en-IN"].indexOf(l);
-      this.voices = (j.voices || [])
-        .map(v => ({ name: v.name, lang: v.languageCodes?.[0] || "", gender: v.ssmlGender }))
-        .filter(v => regRank(v.lang) >= 0 && /Chirp3-HD|Studio|Neural2|Wavenet/.test(v.name))
-        .sort((a, b) => regRank(a.lang) - regRank(b.lang) || tierRank(a.name) - tierRank(b.name) || a.name.localeCompare(b.name));
-      if (!this.voices.length) throw new Error("Google didn't return any English voices for this key.");
-      store.set("gkey", this.key);
-      this.state = "ready";
-      const usesCloud = ROLES.some(r => settings.cast[r]?.startsWith("g:") && this.voices.some(v => "g:" + v.name === settings.cast[r]));
-      if (!usesCloud) {
-        const gb = this.voices.filter(v => v.lang === "en-GB" && /Chirp3-HD/.test(v.name));
-        const pool = gb.length >= 2 ? gb : this.voices;
-        const f = pool.filter(v => v.gender === "FEMALE"), m = pool.filter(v => v.gender === "MALE");
-        settings.cast = { narrator: "g:" + (f[0] || pool[0]).name, heading: "g:" + (m[0] || pool[1] || pool[0]).name, quote: "g:" + (f[1] || f[0] || pool[0]).name };
-        settings.chosen = true; saveSettings();
-      }
-      if (!quiet) toast(`Connected. Lectern is now reading with Google's voices, starting with ${voiceLabel(settings.cast.narrator)}.`);
-    } catch (err) {
-      this.state = "failed"; this.reason = String(err.message || err);
-      if (!quiet) toast("Google didn't accept that key: " + this.reason, 9000);
-    }
-    renderCloud(); fillVoiceSelects(); updateNowVoice();
-  },
-  forget() { store.del("gkey"); this.key = ""; this.state = "off"; this.voices = []; this.queue.splice(0).forEach(j => j.rej(new Error("removed"))); renderCloud(); fillVoiceSelects(); updateNowVoice(); },
-  fail(msg) {
-    if (this.state !== "ready") return;
-    this.state = "failed"; this.reason = msg;
-    this.queue.splice(0).forEach(j => j.rej(new Error(msg)));
-    toast(/quota|429/i.test(msg) ? "Google's voice allowance has run out for now, so Lectern switched to your device voices." : "Google stopped accepting the key (" + msg + "), so Lectern switched to your device voices.", 9000);
-    renderCloud(); fillVoiceSelects(); updateNowVoice();
-  },
-  synth(text, voice, k = -1) {
-    if (this.state !== "ready") return Promise.reject(new Error("cloud voices are off"));
-    return new Promise((res, rej) => { this.queue.push({ text, voice, k, res, rej }); this.pump(); });
-  },
-  pump() {
-    // up to three sentences are prepared at once, the one being read first
-    const rank = j => (j.k < 0 ? -1 : j.k - idx);
-    while (this.active < 3 && this.queue.length) {
-      this.queue.sort((a, b) => rank(a) - rank(b));
-      const j = this.queue.shift(); this.active++;
-      this.run(j).then(j.res, j.rej).finally(() => { this.active--; this.pump(); });
-    }
-  },
-  prune(from, to) { this.queue = this.queue.filter(j => { const keep = j.k < 0 || (j.k >= from && j.k <= to); if (!keep) j.rej(new Error("dropped")); return keep; }); },
-  async run(j) {
-    const lang = j.voice.split("-").slice(0, 2).join("-");
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 15000);
-    try {
-      const r = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(this.key)}`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, signal: ctl.signal,
-        body: JSON.stringify({ input: { text: j.text }, voice: { languageCode: lang, name: j.voice }, audioConfig: { audioEncoding: "MP3" } })
-      });
-      const body = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        const m = body.error?.message || `error ${r.status}`;
-        if (r.status === 401 || r.status === 403 || (r.status === 400 && /api key/i.test(m))) this.fail(m);
-        else if (r.status === 429) this.fail("quota");
-        throw new Error(m);
-      }
-      const bin = atob(body.audioContent || ""), u8 = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-      if (!u8.length) return { url: null, dur: 0 };
-      return { url: URL.createObjectURL(new Blob([u8], { type: "audio/mpeg" })), dur: 0 };
-    } finally { clearTimeout(timer); }
+async function runtime() {
+  if (ort) return;
+  ort = await import(ORT + "ort.wasm.min.mjs");
+  ort.env.wasm.wasmPaths = ORT;
+  ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+  phmod = await import(PH);
+}
+function loadModel(path, report) {
+  if (models.has(path)) return models.get(path);
+  const p = (async () => {
+    const cfg = JSON.parse(new TextDecoder().decode(await cachedFetch("${PIPER_BASE}" + path + ".json")));
+    const buf = await cachedFetch("${PIPER_BASE}" + path, report ? (l, t) => { const now = Date.now(); if (now - last > 150) { last = now; self.postMessage({ type: "progress", file: path, loaded: l, total: t }); } } : null);
+    const sess = await ort.InferenceSession.create(buf, { executionProviders: ["wasm"] });
+    const m = { sess, cfg }; models.set(path, m); self.postMessage({ type: "model", path });
+    return m;
+  })();
+  models.set(path, p);
+  p.catch(() => models.delete(path));
+  return p;
+}
+async function phonemes(text, espeakVoice) {
+  if (!M) M = await phmod.createPiperPhonemize({ noExitRuntime: true, print: l => { waiter && waiter(JSON.parse(l).phoneme_ids); }, printErr: () => {}, locateFile: f => f.endsWith(".wasm") ? PW + ".wasm" : f.endsWith(".data") ? PW + ".data" : f });
+  return new Promise((res, rej) => { waiter = res; try { M.callMain(["-l", espeakVoice, "--input", JSON.stringify([{ text }]), "--espeak_data", "/espeak-ng-data"]); } catch (e) { rej(e); } });
+}
+let chain = Promise.resolve();
+function background(paths) { paths.forEach(p => { chain = chain.then(() => loadModel(p, false)).catch(() => {}); }); }
+self.onmessage = (e) => {
+  const m = e.data;
+  if (m.type === "load") {
+    (async () => {
+      try {
+        await runtime();
+        firstPath = m.paths[0];
+        await loadModel(firstPath, true);
+        await phonemes("Ready.", "en-gb-x-rp");
+        self.postMessage({ type: "ready" });
+        background(m.paths.slice(1));
+      } catch (err) { self.postMessage({ type: "error", message: String(err && err.message || err) }); }
+    })();
+  } else if (m.type === "want") background(m.paths);
+  else if (m.type === "speak") {
+    (async () => {
+      try {
+        let model = models.get(m.path), sid = m.sid;
+        if (!model || model instanceof Promise) {
+          // that voice is still downloading: read with one that is ready rather than wait
+          background([m.path]);
+          model = [...models.values()].find(x => !(x instanceof Promise)); sid = 0;
+          if (!model) model = await loadModel(firstPath, false);
+        }
+        const { sess, cfg } = model;
+        const ids = await phonemes(m.text, cfg.espeak.voice);
+        const feeds = {
+          input: new ort.Tensor("int64", BigInt64Array.from(ids.map(BigInt)), [1, ids.length]),
+          input_lengths: new ort.Tensor("int64", BigInt64Array.from([BigInt(ids.length)]), [1]),
+          scales: new ort.Tensor("float32", Float32Array.from([cfg.inference.noise_scale, cfg.inference.length_scale, cfg.inference.noise_w]), [3])
+        };
+        if (cfg.num_speakers > 1) feeds.sid = new ort.Tensor("int64", BigInt64Array.from([BigInt(sid || 0)]), [1]);
+        const out = await sess.run(feeds);
+        const audio = new Float32Array(out.output.data);
+        if (!audio.length) throw new Error("empty audio");
+        self.postMessage({ type: "audio", id: m.id, audio, sr: cfg.audio.sample_rate }, [audio.buffer]);
+      } catch (err) { self.postMessage({ type: "audio-error", id: m.id, message: String(err && err.message || err) }); }
+    })();
   }
-};
-function renderCloud() {
-  const st = Cloud.state;
-  $("#cloudDot").className = "dot " + (st === "ready" ? "ready" : st === "loading" ? "loading" : st === "failed" ? "failed" : "");
-  $("#cloudTitle").textContent = st === "ready" ? `Cloud voices connected (${Cloud.voices.length} English voices)` : st === "loading" ? "Connecting to Google…" : st === "failed" ? "Cloud voices not connected" : "Cloud voices: smoothest and most natural";
-  if (st === "failed") $("#cloudHint").textContent = "Google said: " + Cloud.reason + " Check that the key is copied in full and that the Cloud Text-to-Speech API is switched on for it. Lectern is using your device voices meanwhile.";
-  else if (st === "ready") $("#cloudHint").textContent = "Choose any voice marked HD for the most natural sound. Google gives a free allowance each month (about 1 million characters for HD voices), which is roughly two long novels.";
-  $("#cloudKey").parentElement.hidden = st === "ready";
-  $("#cloudRemove").hidden = st !== "ready";
-}
-
-/* ---------- Kokoro engine (runs in a Web Worker, entirely in the browser) ---------- */
-const WORKER_SRC = `
+};`;
+const KOKORO_WORKER = `
 import { KokoroTTS } from "${LIB.kokoro}";
 let tts = null, last = 0;
 self.onmessage = (e) => {
@@ -1009,123 +1037,216 @@ self.onmessage = (e) => {
     })();
   }
 };`;
-const Kokoro = {
-  state: "idle", worker: null, waiters: [], jobs: new Map(), nextId: 1, files: {},
-  queue: [], busy: null, pct: 0, lastSign: 0, slowCount: 0,
-  load() {
-    if (this.state === "ready") return Promise.resolve();
-    if (this.state === "failed") return Promise.reject(new Error("unavailable"));
-    const p = new Promise((res, rej) => this.waiters.push({ res, rej }));
-    if (this.state === "loading") return p;
-    this.setState("loading");
-    try {
-      this.worker = new Worker(URL.createObjectURL(new Blob([WORKER_SRC], { type: "text/javascript" })), { type: "module" });
-      this.worker.onmessage = e => this.onMsg(e.data);
-      this.worker.onerror = e => { e.preventDefault?.(); this.fail("The voice engine script could not start here."); };
-      this.worker.postMessage({ type: "load" });
-      this.lastSign = Date.now();
-      // if the download goes quiet for too long (for example the phone runs out of memory), give up and use device voices
-      this.timer = setInterval(() => {
-        if (this.state !== "loading") return clearInterval(this.timer);
-        const quiet = Date.now() - this.lastSign;
-        if (!Object.keys(this.files).length && quiet > 25000) this.fail("The voice model download did not start.");
-        else if (quiet > 90000) this.fail("The voice model stopped loading.");
-      }, 5000);
-    } catch (err) { this.fail(String(err.message || err)); }
-    return p;
-  },
-  onMsg(m) {
-    if (m.type === "progress") {
-      this.lastSign = Date.now();
-      this.files[m.file] = [m.loaded || 0, m.total || 0];
-      let l = 0, t = 0; Object.values(this.files).forEach(([a, b]) => { l += a; t += b; });
-      const pct = t ? Math.round((l / t) * 100) : 0;
-      this.pct = pct; updateNowVoice();
-      $("#engineFill").style.width = pct + "%";
-      $("#engineTitle").textContent = `Downloading natural voices, ${pct}% (${(l / 1048576).toFixed(0)} of ${(t / 1048576).toFixed(0)} MB)`;
-    } else if (m.type === "ready") { clearInterval(this.timer); this.setState("ready"); this.waiters.splice(0).forEach(w => w.res()); updateNowVoice(); this.pump(); }
-    else if (m.type === "error") this.fail(m.message);
-    else if (m.type === "audio" || m.type === "audio-error") {
-      if (this.busy && this.busy.id === m.id) this.busy = null;
-      const job = this.jobs.get(m.id);
-      if (job) {
-        this.jobs.delete(m.id); clearTimeout(job.timer);
-        if (m.type === "audio") {
-          this.slowCount = 0;
-          const raw = m.audio.length / m.sr;
-          this.noteSpeed((performance.now() - job.t0) / 1000, raw);
-          const t = tighten(m.audio, m.sr);
-          job.res(t ? { url: URL.createObjectURL(wavBlob(t, m.sr)), dur: t.length / m.sr } : { url: null, dur: 0 });
+const piperJob = voice => { const v = PIPER.find(p => p[0] === voice) || PIPER[0]; return { path: v[3], sid: v[4] }; };
+function makeEngine(o) {
+  return {
+    name: o.name, state: "idle", worker: null, waiters: [], jobs: new Map(), nextId: 1, files: {},
+    queue: [], busy: null, pct: 0, lastSign: 0, slowCount: 0, rtf: 0, rtfN: 0, warned: false, reason: "",
+    load() {
+      if (this.state === "ready") return Promise.resolve();
+      if (this.state === "failed") return Promise.reject(new Error("unavailable"));
+      const p = new Promise((res, rej) => this.waiters.push({ res, rej }));
+      if (this.state === "loading") return p;
+      this.setState("loading");
+      try {
+        this.worker = new Worker(URL.createObjectURL(new Blob([o.src], { type: "text/javascript" })), { type: "module" });
+        this.worker.onmessage = e => this.onMsg(e.data);
+        this.worker.onerror = e => { e.preventDefault?.(); this.fail("The voice engine script could not start here."); };
+        this.worker.postMessage(o.loadMsg());
+        this.lastSign = Date.now();
+        // if the download goes quiet for too long (for example the phone runs out of memory), give up and use another voice
+        this.timer = setInterval(() => {
+          if (this.state !== "loading") return clearInterval(this.timer);
+          const quiet = Date.now() - this.lastSign;
+          if (!Object.keys(this.files).length && quiet > 30000) this.fail("The voice model download did not start.");
+          else if (quiet > 90000) this.fail("The voice model stopped loading.");
+        }, 5000);
+      } catch (err) { this.fail(String(err.message || err)); }
+      return p;
+    },
+    onMsg(m) {
+      if (m.type === "progress") {
+        this.lastSign = Date.now();
+        this.files[m.file] = [m.loaded || 0, m.total || 0];
+        let l = 0, t = 0; Object.values(this.files).forEach(([a, b]) => { l += a; t += b; });
+        this.pct = t ? Math.round((l / t) * 100) : 0; updateNowVoice();
+        if (this.state === "loading") {
+          $(o.ui + "Fill").style.width = this.pct + "%";
+          $(o.ui + "Title").textContent = `Downloading ${o.title.toLowerCase()}, ${this.pct}% (${(l / 1048576).toFixed(0)} of ${(t / 1048576).toFixed(0)} MB)`;
         }
-        else job.rej(new Error(m.message));
+      } else if (m.type === "ready") { clearInterval(this.timer); this.setState("ready"); this.waiters.splice(0).forEach(w => w.res()); updateNowVoice(); this.pump(); }
+      else if (m.type === "model") { this.loaded = (this.loaded || new Set()).add(m.path); }
+      else if (m.type === "error") this.fail(m.message);
+      else if (m.type === "audio" || m.type === "audio-error") {
+        if (this.busy && this.busy.id === m.id) this.busy = null;
+        const job = this.jobs.get(m.id);
+        if (job) {
+          this.jobs.delete(m.id); clearTimeout(job.timer);
+          if (m.type === "audio") {
+            this.slowCount = 0;
+            this.noteSpeed((performance.now() - job.t0) / 1000, m.audio.length / m.sr);
+            const t = tighten(m.audio, m.sr);
+            job.res(t ? { url: URL.createObjectURL(wavBlob(t, m.sr)), dur: t.length / m.sr } : { url: null, dur: 0 });
+          } else job.rej(new Error(m.message));
+        }
+        this.pump();
       }
-      this.pump();
+    },
+    want() { if (this.state === "ready" && o.wantMsg) this.worker.postMessage(o.wantMsg()); },
+    fail(msg) {
+      if (this.state === "failed") return;
+      clearInterval(this.timer);
+      this.reason = msg;
+      console.warn(o.name + " unavailable:", msg);
+      try { this.worker?.terminate(); } catch {}
+      this.setState("failed");
+      this.waiters.splice(0).forEach(w => w.rej(new Error(msg)));
+      this.jobs.forEach(j => j.rej(new Error(msg))); this.jobs.clear();
+      this.queue.splice(0).forEach(j => j.rej(new Error(msg))); this.busy = null;
+      fillVoiceSelects(); updateNowVoice();
+    },
+    /* k is the sentence number, so the sentence being read always goes first; -1 is a voice sample */
+    synth(text, voice, k = -1) {
+      return this.load().then(() => new Promise((res, rej) => { this.queue.push({ id: this.nextId++, text, voice, k, res, rej }); this.pump(); }));
+    },
+    pump() {
+      if (this.busy || this.state !== "ready" || !this.queue.length) return;
+      const rank = j => (j.k < 0 ? -1 : j.k - idx);
+      this.queue.sort((a, b) => rank(a) - rank(b));
+      const j = this.queue.shift();
+      this.busy = j; this.jobs.set(j.id, j); j.t0 = performance.now();
+      // a sentence that takes far too long is given up on, so reading never freezes
+      j.timer = setTimeout(() => {
+        if (!this.jobs.has(j.id)) return;
+        this.jobs.delete(j.id); if (this.busy === j) this.busy = null; j.rej(new Error("timeout"));
+        if (++this.slowCount >= 3) this.fail("too slow");
+      }, 45000);
+      this.worker.postMessage({ type: "speak", id: j.id, text: j.text, ...o.speakMsg(j.voice) });
+    },
+    /* how long it takes to prepare one second of speech; above 1 the voice can't keep up at normal speed */
+    noteSpeed(genSec, audioSec) {
+      if (audioSec < 0.4) return;
+      const r = genSec / audioSec;
+      this.rtf = this.rtfN ? this.rtf * 0.7 + r * 0.3 : r; this.rtfN++;
+      if (this.rtfN >= 4 && !this.warned && this.rtf * settings.speed > 1.05) {
+        this.warned = true;
+        toast(o.slowTip, 10000);
+        $(o.ui + "Hint").textContent = `This device prepares ${o.title.toLowerCase()} at about ${(1 / this.rtf).toFixed(1)}× real time, so there can be short gaps. ${o.slowTip}`;
+      }
+    },
+    depth() { return Math.min(16, Math.max(4, Math.ceil(4 * Math.max(1, this.rtf * settings.speed)))); },
+    /* forget queued sentences that are behind the reader or far ahead, e.g. after a jump */
+    prune(from, to) { this.queue = this.queue.filter(j => { const keep = j.k < 0 || (j.k >= from && j.k <= to); if (!keep) j.rej(new Error("dropped")); return keep; }); },
+    setState(s) {
+      this.state = s;
+      $(o.ui + "Dot").className = "dot " + (s === "idle" ? "" : s);
+      $(o.ui + "Bar").hidden = s !== "loading"; $(o.ui + "Load").hidden = s !== "idle";
+      const [title, hint] = o.text(s, this);
+      $(o.ui + "Title").textContent = title; $(o.ui + "Hint").textContent = hint;
     }
+  };
+}
+const Piper = makeEngine({
+  name: "Piper", title: "Natural voices", ui: "#piper", src: PIPER_WORKER,
+  loadMsg: () => { const ps = [...new Set(castModels().map(v => piperJob(v.slice(2)).path))]; return { type: "load", paths: ps.length ? ps : [PIPER[0][3]] }; },
+  wantMsg: () => ({ type: "want", paths: castModels().map(v => piperJob(v.slice(2)).path) }),
+  speakMsg: voice => piperJob(voice),
+  slowTip: "Choose fewer different voices, or a voice from \"Voices on this device\", if the pauses bother you.",
+  text: (s, e) => s === "loading" ? ["Downloading natural voices", "This happens once for each voice (about 60 MB). Lectern reads with your device voice until it is ready, then switches over by itself."]
+    : s === "ready" ? ["Natural voices ready", "These free Piper voices are prepared on this device several times faster than they are spoken, so sentences follow one another without waiting. Your document never leaves your device."]
+    : s === "failed" ? ["Natural voices can't load here", "The download is blocked here (the claude.ai preview does this) or this device ran short of memory, so Lectern is reading with your device's voices instead. Reload the page to try again."]
+    : ["Natural voices not downloaded yet", "Free Piper voices, including seven British ones, download once (about 60 MB each) and then work offline, prepared on your device faster than they are spoken."]
+});
+const Kokoro = makeEngine({
+  name: "Kokoro", title: "Kokoro voices", ui: "#kokoro", src: KOKORO_WORKER,
+  loadMsg: () => ({ type: "load" }), speakMsg: voice => ({ voice }),
+  slowTip: "Kokoro is too slow on this device for reading without pauses, so the Natural voices at the top of the list are the better choice here.",
+  text: (s, e) => s === "loading" ? ["Downloading Kokoro voices", "This happens once (about 90 MB)."]
+    : s === "ready" ? ["Kokoro voices ready", "Kokoro is very expressive, but it needs a fast computer. If you hear pauses between sentences, use the Natural voices instead."]
+    : s === "failed" ? [e.reason === "too slow" ? "Kokoro is too slow on this device" : "Kokoro can't load here", "Lectern switched to the Natural voices so reading carries on."]
+    : ["Kokoro voices (optional)", "A richer free voice model of about 90 MB. It is slower to prepare than the Natural voices, so it only reads without pauses on a fast computer."]
+});
+
+/* ---------- Ollama on this computer (optional, free, runs the Phonon voice model locally on a Mac) ---------- */
+const Ollama = {
+  name: "Ollama", state: "off", url: "", model: "", names: [], reason: "", active: 0, queue: [],
+  voiceIds() { return ["o:", ...this.names.map(n => "o:" + n)]; },
+  async connect(url, model, names, quiet) {
+    this.url = (url || "http://localhost:11434").trim().replace(/\/+$/, "");
+    this.model = (model || "phonon").trim();
+    this.names = (names || "").split(",").map(s => s.trim()).filter(Boolean);
+    this.state = "loading"; this.reason = ""; renderOllama();
+    try {
+      const r = await this.run({ text: "Ready.", voice: "" }, 20000);
+      if (!r.url) throw new Error("Ollama returned no sound.");
+      store.set("ollama", { url: this.url, model: this.model, names: this.names.join(", ") });
+      this.state = "ready";
+      if (!quiet) toast(`Connected to Ollama. Choose "${voiceLabel("o:")}" in any voice list to use it.`);
+    } catch (err) {
+      this.state = "failed"; this.reason = String(err.message || err);
+      if (!quiet) toast("Lectern couldn't reach Ollama: " + this.reason, 9000);
+    }
+    renderOllama(); fillVoiceSelects(); updateNowVoice();
   },
-  fail(msg) {
-    if (this.state === "failed") return;
-    clearInterval(this.timer);
-    this.reason = msg;
-    console.warn("Kokoro unavailable:", msg);
-    try { this.worker?.terminate(); } catch {}
-    this.setState("failed");
-    this.waiters.splice(0).forEach(w => w.rej(new Error(msg)));
-    this.jobs.forEach(j => j.rej(new Error(msg))); this.jobs.clear();
-    this.queue.splice(0).forEach(j => j.rej(new Error(msg))); this.busy = null;
-    fillVoiceSelects(); updateNowVoice();
-  },
-  /* k is the sentence number, so the sentence being read always goes first; -1 is a voice sample */
+  forget() { store.del("ollama"); this.state = "off"; this.queue.splice(0).forEach(j => j.rej(new Error("removed"))); renderOllama(); fillVoiceSelects(); updateNowVoice(); },
   synth(text, voice, k = -1) {
-    return this.load().then(() => new Promise((res, rej) => { this.queue.push({ id: this.nextId++, text, voice, k, res, rej }); this.pump(); }));
+    if (this.state !== "ready") return Promise.reject(new Error("Ollama is not connected"));
+    return new Promise((res, rej) => { this.queue.push({ text, voice, k, res, rej }); this.pump(); });
   },
   pump() {
-    if (this.busy || this.state !== "ready" || !this.queue.length) return;
     const rank = j => (j.k < 0 ? -1 : j.k - idx);
-    this.queue.sort((a, b) => rank(a) - rank(b));
-    const j = this.queue.shift();
-    this.busy = j; this.jobs.set(j.id, j); j.t0 = performance.now();
-    // a sentence that takes far too long is given up on, so reading never freezes
-    j.timer = setTimeout(() => {
-      if (!this.jobs.has(j.id)) return;
-      this.jobs.delete(j.id); j.rej(new Error("timeout"));
-      if (++this.slowCount >= 3) this.fail("too slow");
-    }, 45000);
-    this.worker.postMessage({ type: "speak", id: j.id, text: j.text, voice: j.voice });
-  },
-  /* how long it takes to prepare one second of speech; above 1 the voice can't keep up at normal speed */
-  rtf: 0, rtfN: 0, warned: false,
-  noteSpeed(genSec, audioSec) {
-    if (audioSec < 0.4) return;
-    const r = genSec / audioSec;
-    this.rtf = this.rtfN ? this.rtf * 0.7 + r * 0.3 : r; this.rtfN++;
-    if (this.rtfN >= 4 && !this.warned && this.rtf * settings.speed > 1.05) {
-      this.warned = true;
-      toast("This device prepares the natural voices more slowly than it reads, so there will be short pauses. For reading without pauses, connect the cloud voices in the Voices panel, or choose a voice from \"Voices on this device\".", 10000);
-      $("#engineHint").textContent = `This device prepares speech at about ${(1 / this.rtf).toFixed(1)}× real time, so there can be short gaps at higher speeds. Chrome or Edge on a computer is usually fastest.`;
+    while (this.active < 2 && this.queue.length) {
+      this.queue.sort((a, b) => rank(a) - rank(b));
+      const j = this.queue.shift(); this.active++;
+      this.run(j).then(j.res, j.rej).finally(() => { this.active--; this.pump(); });
     }
   },
-  depth() { return Math.min(16, Math.max(6, Math.ceil(6 * Math.max(1, this.rtf * settings.speed)))); },
-  /* forget queued sentences that are behind the reader or far ahead, e.g. after a jump */
-  prune(from, to) {
-    this.queue = this.queue.filter(j => { const keep = j.k < 0 || (j.k >= from && j.k <= to); if (!keep) j.rej(new Error("dropped")); return keep; });
-  },
-  setState(s) {
-    this.state = s;
-    const dot = $("#engineDot"), title = $("#engineTitle"), hint = $("#engineHint"), btn = $("#engineLoad"), bar = $("#engineBar");
-    dot.className = "dot " + (s === "idle" ? "" : s);
-    bar.hidden = s !== "loading"; btn.hidden = s !== "idle";
-    if (s === "loading") { title.textContent = "Downloading natural voices"; hint.textContent = "This happens once. Playback starts by itself when the download finishes."; }
-    if (s === "ready") { title.textContent = "Natural voices ready"; hint.textContent = "24 free Kokoro voices are loaded, including eight British voices. Everything runs in your browser, so your document never leaves your device."; }
-    if (s === "failed") {
-      const slow = this.reason === "too slow" || this.reason === "The voice model stopped loading.";
-      title.textContent = slow ? "Natural voices are too slow on this device" : "Natural voices can't load here";
-      hint.textContent = (slow
-        ? "This device couldn't prepare the natural voices quickly enough, so Lectern switched to your device's voices to keep reading."
-        : "The voice download is blocked here (the claude.ai preview does this), or this device doesn't have enough memory for it, so Lectern is reading with your device's voices instead.")
-        + " On a computer, Chrome or Edge works best for natural voices. In Edge, the voices marked ★ are also very natural and free. Reload the page to try the natural voices again.";
-    }
+  depth() { return 6; },
+  prune(from, to) { this.queue = this.queue.filter(j => { const keep = j.k < 0 || (j.k >= from && j.k <= to); if (!keep) j.rej(new Error("dropped")); return keep; }); },
+  async run(j, ms = 30000) {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
+    try {
+      const body = { model: this.model, input: j.text, response_format: "wav" };
+      if (j.voice) body.voice = j.voice;
+      let r;
+      try { r = await fetch(this.url + "/v1/audio/speech", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal }); }
+      catch { throw new Error("no answer from " + this.url + ". Check that Ollama is running and allows this page (see the steps below)."); }
+      if (!r.ok) { const t = await r.text().catch(() => ""); throw new Error((t.match(/"error"\s*:\s*"([^"]+)"/) || [])[1] || `error ${r.status}`); }
+      const buf = await r.arrayBuffer(), pcm = readWav(buf);
+      if (pcm) { const t = tighten(pcm.f32, pcm.sr); return t ? { url: URL.createObjectURL(wavBlob(t, pcm.sr)), dur: t.length / pcm.sr } : { url: null, dur: 0 }; }
+      return { url: URL.createObjectURL(new Blob([buf], { type: r.headers.get("Content-Type") || "audio/wav" })), dur: 0 };
+    } finally { clearTimeout(timer); }
   }
 };
+/* Reads 16-bit or 32-bit float PCM WAV so the silences can be trimmed; anything else is played as it is. */
+function readWav(buf) {
+  try {
+    const d = new DataView(buf);
+    if (d.getUint32(0, false) !== 0x52494646) return null;
+    let p = 12, fmt = 0, ch = 1, sr = 0, bits = 16;
+    while (p + 8 <= d.byteLength) {
+      const id = d.getUint32(p, false); let size = d.getUint32(p + 4, true);
+      if (id === 0x666d7420) { fmt = d.getUint16(p + 8, true); ch = d.getUint16(p + 10, true); sr = d.getUint32(p + 12, true); bits = d.getUint16(p + 22, true); }
+      else if (id === 0x64617461) {
+        if (size === 0xffffffff || p + 8 + size > d.byteLength) size = d.byteLength - p - 8; // streamed files can leave the length unset
+        const n = Math.floor(size / (bits / 8) / ch), f = new Float32Array(n);
+        for (let i = 0; i < n; i++) { const o = p + 8 + i * ch * (bits / 8); f[i] = fmt === 3 && bits === 32 ? d.getFloat32(o, true) : bits === 16 ? d.getInt16(o, true) / 32768 : 0; }
+        return sr ? { f32: f, sr } : null;
+      }
+      p += 8 + size + (size & 1);
+    }
+  } catch {}
+  return null;
+}
+function renderOllama() {
+  const st = Ollama.state;
+  $("#ollamaDot").className = "dot " + (st === "ready" ? "ready" : st === "loading" ? "loading" : st === "failed" ? "failed" : "");
+  $("#ollamaTitle").textContent = st === "ready" ? `Ollama connected (${Ollama.model})` : st === "loading" ? "Connecting to Ollama…" : st === "failed" ? "Ollama not connected" : "Ollama on this computer (optional)";
+  $("#ollamaHint").textContent = st === "failed" ? Ollama.reason : st === "ready" ? "Ollama's voices now appear in the voice lists. They are prepared on your Mac, free and offline." : "If you have Ollama 0.40.11 or later on an Apple Silicon Mac, Lectern can use its free Phonon voices. This is optional, as the Natural voices above already work everywhere.";
+  if (/^https:/.test(location.origin)) $("#ollamaOrigins").textContent = `launchctl setenv OLLAMA_ORIGINS "${location.origin}"`;
+  $("#ollamaForm").hidden = st === "ready";
+  $("#ollamaRemove").hidden = st !== "ready";
+}
 /* Cuts silence at the start and end of a sentence and shortens long pauses inside it, so reading flows. */
 function tighten(f32, sr) {
   const win = Math.max(1, Math.round(sr * 0.01)), n = Math.ceil(f32.length / win), loud = new Uint8Array(n);
@@ -1384,7 +1505,8 @@ function updateNowVoice() {
   const roleName = { narrator: "Narrator", heading: "Headings", quote: "Quotes" }[settings.single ? "narrator" : s.role];
   const v = voiceFor(s.role);
   let line = `${roleName}: ${voiceLabel(v)}`;
-  if (v.startsWith("k:") && Kokoro.state === "loading") line += ` · downloading ${Kokoro.pct || 0}%, using your device voice until then`;
+  const e = engineOf(v);
+  if (e && e.state === "loading") line += ` · downloading ${e.pct || 0}%, using your device voice until then`;
   $("#nowVoice").textContent = line;
 }
 function setWord(sentence, start, len) {
@@ -1437,16 +1559,18 @@ function audioFor(k, voice) {
   const key = k + "|" + voice;
   if (!cache.has(key)) {
     const text = speakable(sentences[k].text);
-    const p = voice.startsWith("g:") ? Cloud.synth(text, voice.slice(2), k) : Kokoro.synth(text, voice.slice(2), k);
+    const p = engineOf(voice).synth(text, voice.slice(2), k);
     p.catch(() => { if (cache.get(key) === p) cache.delete(key); });
     cache.set(key, p);
   }
   return cache.get(key);
 }
-const audioReady = v => (v.startsWith("k:") && Kokoro.state === "ready") || (v.startsWith("g:") && Cloud.state === "ready");
+const audioReady = v => { const e = engineOf(v); return !!e && e.state === "ready"; };
+const ENGINES = () => [Piper, Kokoro, Ollama];
 function prefetch(from) {
-  const depth = Math.max(Kokoro.depth(), 6);
-  Kokoro.prune(from - 1, from + depth + 4); Cloud.prune(from - 1, from + depth + 4);
+  const e = engineOf(voiceFor(sentences[from]?.role || "narrator")) || Piper;
+  const depth = Math.max(e.depth(), 4);
+  ENGINES().forEach(x => x.prune(from - 1, from + depth + 4));
   for (let k = from, got = 0; k < sentences.length && got < depth; k++) {
     if (!isSpeakable(k)) continue;
     got++;
@@ -1470,9 +1594,9 @@ async function speakKokoro(k, voice, tok) {
   const s = sentences[k];
   let a;
   if (devQ) { speechSynthesis.cancel(); lastCancel = Date.now(); devQ = null; }
-  if (voice.startsWith("k:") && Kokoro.state === "idle") Kokoro.load().catch(() => {});
+  if (engineOf(voice)?.state === "idle") engineOf(voice).load().catch(() => {});
   if (!audioReady(voice)) {
-    // natural voices still downloading or cloud not connected: read this sentence with the device voice rather than wait in silence
+    // natural voices still downloading: read this sentence with the device voice rather than wait in silence
     updateNowVoice();
     return speakDevice(k, bestDeviceVoice() || "d:", tok, true);
   }
@@ -1539,7 +1663,7 @@ function makeUtterance(k, voice, tok) {
 /* the voice that will really read sentence n: a device voice, or null when the natural voice will */
 function deviceVoiceFor(n) {
   const v = voiceFor(sentences[n].role);
-  if (!v.startsWith("k:") && !v.startsWith("g:")) return v;
+  if (!engineOf(v)) return v;
   return audioReady(v) ? null : bestDeviceVoice() || "d:";
 }
 function queueNextDevice(k, tok) {
@@ -1600,7 +1724,7 @@ async function playFrom(i) {
     if (k > i && !isSpeakable(k)) continue; // blank or symbol-only lines are passed over without a pause
     setCurrent(k, true);
     const v = voiceFor(sentences[k].role);
-    if (v.startsWith("k:") && Kokoro.state === "idle") Kokoro.load().catch(() => {});
+    if (engineOf(v)?.state === "idle") engineOf(v).load().catch(() => {});
     const dv = deviceVoiceFor(k); // one place decides who reads, so queued sentences always match
     if (dv) await speakDevice(k, dv, tok);
     else await speakKokoro(k, v, tok);
@@ -1757,16 +1881,17 @@ async function preview(role) {
   const saved = sentences; sentences = [tmp];
   const tok = ++token;
   try {
-    if (id.startsWith("k:") && Kokoro.state !== "failed") {
-      if (Kokoro.state !== "ready") {
-        Kokoro.load().catch(() => {});
-        toast(`The natural voices are downloading (${Kokoro.pct || 0}%). Tap Hear again once they're ready. You can press play now and Lectern will read with your device voice until then.`, 6000);
+    const e = engineOf(id);
+    if (e && e.state !== "failed" && !(e === Ollama && e.state !== "ready")) {
+      if (e.state !== "ready") {
+        e.load().catch(() => {});
+        toast(`The voices are downloading (${e.pct || 0}%). Tap Hear again once they're ready. You can press play now and Lectern will read with your device voice until then.`, 6000);
         return;
       }
+      if (e === Piper) Piper.want();
       await speakKokoro(0, id, tok);
     }
-    else if (id.startsWith("g:") && Cloud.state === "ready") await speakKokoro(0, id, tok);
-    else await speakDevice(0, id.startsWith("k:") || id.startsWith("g:") ? bestDeviceVoice() || "d:" : id, tok);
+    else await speakDevice(0, e ? bestDeviceVoice() || "d:" : id, tok);
   } finally { sentences = saved; cache.forEach((p, k) => { if (k.startsWith("0|")) cache.delete(k); }); if (tok === token) updateProgress(); }
 }
 
@@ -1808,15 +1933,16 @@ function init() {
     let tries = 0; const poll = setInterval(() => { if (deviceVoices.length || ++tries > 20) return clearInterval(poll); loadDeviceVoices(); }, 300);
   }
 
-  ROLES.forEach(r => $("#v-" + r).addEventListener("change", e => { settings.cast[r] = e.target.value; settings.chosen = true; saveSettings(); updateNowVoice(); if (e.target.value.startsWith("k:")) Kokoro.load().catch(() => {}); }));
+  ROLES.forEach(r => $("#v-" + r).addEventListener("change", e => { settings.cast[r] = e.target.value; settings.chosen = true; saveSettings(); updateNowVoice(); cache.clear(); const en = engineOf(e.target.value); if (en && en.state === "idle" && en !== Ollama) en.load().catch(() => {}); if (en === Piper) Piper.want(); }));
   $("#singleVoice").onchange = e => { settings.single = e.target.checked; saveSettings(); syncSingle(); updateNowVoice(); };
   document.querySelectorAll("[data-preview]").forEach(b => (b.onclick = () => preview(b.dataset.preview)));
-  $("#engineLoad").onclick = () => Kokoro.load().catch(() => {});
-  $("#cloudSave").onclick = () => { const k = $("#cloudKey").value.trim(); if (!k) return toast("Paste your Google Cloud key into the box first."); Cloud.connect(k); $("#cloudKey").value = ""; };
-  $("#cloudKey").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("#cloudSave").click(); } });
-  $("#cloudRemove").onclick = () => { Cloud.forget(); toast("The key was removed from this device."); };
-  renderCloud();
-  { const saved = store.get("gkey", ""); if (saved) Cloud.connect(saved, true); }
+  Piper.setState("idle"); Kokoro.setState("idle");
+  $("#piperLoad").onclick = () => Piper.load().catch(() => {});
+  $("#kokoroLoad").onclick = () => { Kokoro.load().catch(() => {}); toast("Kokoro is downloading. Choose one of its voices in the lists above once it's ready."); };
+  $("#ollamaConnect").onclick = () => Ollama.connect($("#ollamaUrl").value, $("#ollamaModel").value, $("#ollamaNames").value);
+  $("#ollamaRemove").onclick = () => { Ollama.forget(); toast("Lectern has disconnected from Ollama."); };
+  renderOllama();
+  { const o = store.get("ollama", null); if (o) { $("#ollamaUrl").value = o.url; $("#ollamaModel").value = o.model; $("#ollamaNames").value = o.names || ""; Ollama.connect(o.url, o.model, o.names, true); } }
   $("#optSymbols").checked = settings.symbols;
   $("#optFigures").checked = settings.figures;
   $("#optSymbols").onchange = e => { settings.symbols = e.target.checked; saveSettings(); cache.clear(); };
@@ -1893,7 +2019,7 @@ function init() {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { hiddenAt = Date.now(); hiddenIdx = idx; savePosition(); updateMediaSession(); return; }
     const s = sentences[idx];
-    if (IOS && playing && s && Date.now() - hiddenAt > 4000 && idx === hiddenIdx && !voiceFor(s.role).startsWith("k:"))
+    if (IOS && playing && s && Date.now() - hiddenAt > 4000 && idx === hiddenIdx && !engineOf(voiceFor(s.role)))
       toast("Your iPhone paused its built-in voice while Lectern was in the background. Choose a natural voice to keep listening with the screen locked or in another app.", 8000);
     hiddenAt = 0;
   });
@@ -1920,7 +2046,7 @@ function init() {
   else openDoc(SAMPLE, { announce: false });
 }
 init();
-window.__lectern = { parseText, parseFile, markRunning, get doc() { return doc; }, get sentences() { return sentences; }, Kokoro };
+window.__lectern = { parseText, parseFile, markRunning, get doc() { return doc; }, get sentences() { return sentences; }, Kokoro, Piper, Ollama, get idx() { return idx; } };
 })();
 </script>
 </body>

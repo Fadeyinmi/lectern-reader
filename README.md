@@ -7,7 +7,7 @@ Lectern is a free read-aloud document reader that works on both phones and compu
 ## What it does
 
 - Opens PDF, Word (.docx), PowerPoint (.pptx), EPUB, OpenDocument (.odt), RTF, HTML, Markdown and plain text files, or text you paste in.
-- Reads with 24 free natural voices from Kokoro, an open-source voice model, including eight British voices, as well as your device's own voices.
+- Reads with free natural voices from Piper, an open-source voice engine that runs in your browser several times faster than speech, including seven British voices (Jenny, Alan, Alba, Cori, Northern, Prudence, Poppy and others). Your device's own voices and the optional Kokoro voices are also available.
 - Lets you choose separate voices for the main text, the headings, and quotations and dialogue.
 - Finds headers, footers and page numbers and leaves them out of the reading.
 - Reads arrows and symbols as words, and announces images, diagrams and charts.
@@ -17,13 +17,17 @@ Lectern is a free read-aloud document reader that works on both phones and compu
 - Plays seamlessly: silences are trimmed, blank lines and stray symbols are passed over, and the next sentence is always ready before the current one ends.
 - Keeps reading when you switch apps or lock your phone, when a natural voice is selected, and adds play, pause and skip controls to the lock screen.
 
-## Cloud voices for reading without pauses
+## Only free resources
 
-The free natural voices are prepared on your own device, and on phones and slower computers that can be slower than speech, which causes short pauses. For reading that never pauses, connect Google's cloud voices: create a Google Cloud API key with the Cloud Text-to-Speech API switched on, then paste it into **Voices → Cloud voices**. The key is saved only on your device and sent only to Google. Google gives a free allowance each month; check Google's pricing page for the current figures.
+Everything Lectern uses is free and needs no account, key or billing. The Natural voices are Piper models downloaded from Hugging Face, about 60 MB per voice, once; after that they work offline. Lectern prepares each sentence on your own device faster than it is spoken, so one sentence follows another without waiting. The earlier option for Google's cloud voices has been removed, and any Google key saved by an earlier version is deleted from your device.
+
+## Ollama on a Mac (optional)
+
+If you have Ollama 0.40.11 or later on an Apple Silicon Mac, Lectern can also read with Ollama's free Phonon voices. Run `ollama pull phonon`, allow the page to reach Ollama with `launchctl setenv OLLAMA_ORIGINS "https://fadeyinmi.github.io"`, quit and reopen Ollama, then press **Connect** under **Voices → Ollama on this computer**. Ollama's voices are not yet available on Windows, Linux or the iPhone, which is why the Natural voices remain the default.
 
 ## Using it on an iPhone
 
-Open the link in Safari, tap the Share button and choose **Add to Home Screen**. The first time you play a natural voice, about 88 MB is downloaded once, so Wi-Fi is best.
+Open the link in Safari, tap the Share button and choose **Add to Home Screen**. The first time you play a natural voice, about 90 MB is downloaded once (the voice and the engine), so Wi-Fi is best. Lectern reads with your iPhone's own voice until the download finishes, then switches over by itself.
 
 ## Privacy
 
