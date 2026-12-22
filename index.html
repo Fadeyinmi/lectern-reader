@@ -150,6 +150,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .bar { height: 6px; background: var(--line); border-radius: 999px; overflow: hidden; }
 .bar > i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 .keyrow { display: flex; gap: 6px; }
+.clear-row { display: flex; flex-wrap: wrap; gap: 6px; }
 details.engine > summary { list-style: none; cursor: pointer; }
 details.engine > summary::-webkit-details-marker { display: none; }
 .ollama-form { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
@@ -331,6 +332,11 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10
       <div class="body">
         <ul class="recent" id="recentList"></ul>
         <p class="hint">Lectern remembers the page and sentence you reached in each document, on this device and in this browser.</p>
+        <div class="clear-row">
+          <button class="btn small" type="button" id="closeDoc">Close this document</button>
+          <button class="btn small" type="button" id="clearDocs">Clear saved documents</button>
+          <button class="btn small" type="button" id="clearVoices">Delete downloaded voices</button>
+        </div>
       </div>
     </details>
 
@@ -1418,6 +1424,20 @@ function renderRecent() {
 }
 function positionFor(id) { return store.get("recent", []).find(r => r.id === id); }
 
+function clearSaved(quiet) {
+  stop();
+  try { Object.keys(localStorage).filter(k => /^lectern:(doc:|recent$|last$)/.test(k)).forEach(k => localStorage.removeItem(k)); } catch {}
+  doc = null; renderRecent(); openDoc(SAMPLE, { announce: false });
+  if (!quiet) toast("All saved documents and reading positions are cleared from this device.");
+}
+async function clearVoices(quiet) {
+  stop();
+  let n = 0;
+  try { for (const k of await caches.keys()) if (/lectern-voices|transformers/i.test(k)) { await caches.delete(k); n++; } } catch {}
+  ENGINES().forEach(e => { if (e.worker) { try { e.worker.terminate(); } catch {} e.worker = null; e.queue.splice(0).forEach(j => j.rej(new Error("reset"))); e.jobs.forEach(j => clearTimeout(j.timer)); e.jobs.clear(); e.busy = null; e.files = {}; e.pct = 0; e.state !== "off" && e.setState && e.setState("idle"); e.rtfN = 0; e.warned = false; } });
+  cache.clear();
+  if (!quiet) toast(n ? "The downloaded voices are deleted. They will download again the next time you play." : "There were no downloaded voices to delete.");
+}
 function openDoc(d, { announce = true } = {}) {
   stop();
   doc = d; idx = 0;
@@ -2040,6 +2060,11 @@ function init() {
   addEventListener("pointerdown", unlock, true); addEventListener("keydown", unlock, true);
   if (IOS) $("#bgNote").innerHTML = "On iPhone, the natural voices keep reading when you lock the screen or switch apps, and you can pause or skip from the lock screen. The iPhone's own voices stop whenever Safari is not on screen. For the best of those, go to Settings, Accessibility, Spoken Content, Voices, English, and download a Premium or Enhanced voice such as Serena or Jamie.";
 
+  /* Opening the page with ?reset in the address clears everything Lectern saved on this device */
+  if (/[?&]reset\b/.test(location.search)) { clearSaved(true); clearVoices(true); try { history.replaceState(null, "", location.pathname); } catch {} toast("Lectern has been reset: saved documents, reading positions and downloaded voices are cleared."); }
+  $("#closeDoc").onclick = () => { if (doc?.example) return toast("No document is open, only the sample."); savePosition(); store.del("last"); openDoc(SAMPLE, { announce: false }); toast("The document is closed. You can still reopen it from Recent documents."); };
+  $("#clearDocs").onclick = () => { if (!confirm("Remove every saved document and reading position from this device?")) return; clearSaved(); };
+  $("#clearVoices").onclick = () => { if (!confirm("Delete the downloaded voices from this device? They will download again the next time you play.")) return; clearVoices(); };
   renderRecent();
   const lastId = store.get("last", null), last = lastId && store.get("doc:" + lastId, null);
   if (last) openDoc({ id: lastId, ...last }, { announce: false });

@@ -29,6 +29,10 @@ If you have Ollama 0.40.11 or later on an Apple Silicon Mac, Lectern can also re
 
 Open the link in Safari, tap the Share button and choose **Add to Home Screen**. The first time you play a natural voice, about 90 MB is downloaded once (the voice and the engine), so Wi-Fi is best. Lectern reads with your iPhone's own voice until the download finishes, then switches over by itself.
 
+## Clearing what Lectern remembers
+
+Open **Recent documents** to close the current document, clear every saved document and reading position, or delete the downloaded voices. To reset everything at once, open https://fadeyinmi.github.io/lectern-reader/?reset
+
 ## Privacy
 
 Everything runs inside your browser. Your documents are never uploaded anywhere.
