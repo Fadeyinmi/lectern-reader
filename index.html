@@ -390,6 +390,10 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h1.5M5.5 3.5H14M2 8h1.5M5.5 8H14M2 12.5h1.5M5.5 12.5H14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
         Contents
       </button>
+      <button class="btn small" id="topBtn" type="button" title="Back to the top of the page">
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 4l-7 7 1.4 1.4L11 7.8V20h2V7.8l4.6 4.6L19 11z"/></svg>
+        Top
+      </button>
       <div class="speed"><label class="label" for="speed">Speed</label>
         <select id="speed">
           <option value="0.75">0.75×</option><option value="1">1×</option><option value="1.15">1.15×</option><option value="1.25">1.25×</option>
@@ -446,7 +450,7 @@ function loadScript(src) {
   if (!loaded[src]) loaded[src] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("Could not load " + src)); document.head.appendChild(s); });
   return loaded[src];
 }
-const APP_VERSION = "2026122201"; // raise this with every release so open copies offer to update
+const APP_VERSION = "2026122202"; // raise this with every release so open copies offer to update
 const LIB = {
   pdf: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   pdfWorker: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
@@ -890,8 +894,8 @@ const settings = Object.assign({
 }, store.get("settings", {}));
 // Version 6 moved to free voices only: the paid Google voices are gone, and older choices move to the new default
 if ((settings.engineVersion || 0) < 7 && IOS) {
-  ROLES.forEach(r => { if ((settings.cast[r] || "").startsWith("k:")) settings.cast[r] = DEFAULT_CAST[r]; });
-  settings.engineVersion = Math.max(settings.engineVersion || 0, 6); settings.iosMoved = true;
+  ROLES.forEach(r => { if ((settings.cast[r] || "").startsWith("k:")) { settings.cast[r] = DEFAULT_CAST[r]; settings.iosMoved = true; } });
+  settings.engineVersion = Math.max(settings.engineVersion || 0, 6);
 }
 if ((settings.engineVersion || 0) < 6) {
   ROLES.forEach(r => { const v = settings.cast[r] || ""; if (v.startsWith("g:") || (v.startsWith("d:") && !settings.chosen) || (v.startsWith("k:") && !settings.chosen)) settings.cast[r] = DEFAULT_CAST[r]; });
@@ -2040,11 +2044,15 @@ function init() {
   addEventListener("wheel", userScroll, { passive: true });
   addEventListener("touchmove", userScroll, { passive: true });
   // a button to jump back to the top of the page, shown once you have scrolled down a little
-  const showTop = () => { $("#toTop").hidden = scrollY < 400; };
+  const showTop = () => { $("#toTop").hidden = Math.max(scrollY, document.scrollingElement?.scrollTop || 0) < 400; };
   addEventListener("scroll", showTop, { passive: true }); showTop();
+  $("#topBtn").onclick = () => $("#toTop").onclick();
   $("#toTop").onclick = () => {
     if (playing && follow) { follow = false; $("#backPill").hidden = false; } // reading carries on, without pulling the page back down
-    scrollTo({ top: 0, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    const smooth = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    scrollTo({ top: 0, behavior: smooth });
+    // older Safari ignores smooth scrolling options, so make sure the page really reaches the top
+    setTimeout(() => { if (scrollY > 0 || document.scrollingElement?.scrollTop > 0) { document.scrollingElement && (document.scrollingElement.scrollTop = 0); scrollTo(0, 0); } }, 700);
   };
   $("#backPill").onclick = () => { follow = true; $("#backPill").hidden = true; sentences[idx]?.el.scrollIntoView({ block: "center", behavior: "smooth" }); };
   const seek = x => { const r = $("#progress").getBoundingClientRect(); goTo(Math.round(((x - r.left) / r.width) * (sentences.length - 1))); };
