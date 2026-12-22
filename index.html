@@ -51,7 +51,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { min-height: 100%; }
+html, body { min-height: 100%; overflow-x: clip; }
 body { background: var(--paper); color: var(--ink); font-family: var(--font-ui); font-size: 14px; }
 button, select, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
@@ -96,8 +96,11 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .doc-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; color: var(--muted); font-size: 12.5px; margin-bottom: 18px; }
 .chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; font-size: 12px; background: var(--paper); }
 .chip.example { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.update-note { background: var(--accent); color: var(--accent-ink); border-radius: 8px; padding: 10px 12px; margin-bottom: 18px; font-size: 13.5px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.update-note .btn { background: var(--surface); color: var(--ink); }
+.version { font-size: 11.5px; color: var(--muted); }
 .resume-note { background: var(--accent-soft); color: var(--ink); border-radius: 8px; padding: 10px 12px; margin-bottom: 18px; font-size: 13.5px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.text { font-family: var(--font-read); font-size: var(--read-size); line-height: 1.7; max-width: 66ch; }
+.text { font-family: var(--font-read); font-size: var(--read-size); line-height: 1.7; max-width: 66ch; overflow-wrap: anywhere; min-width: 0; }
 .text h1, .text h2, .text h3 { line-height: 1.25; text-wrap: balance; margin: 1.3em 0 0.5em; }
 .text h1 { font-size: 1.6em; margin-top: 0; }
 .text h2 { font-size: 1.3em; }
@@ -270,6 +273,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10
 <main class="wrap">
   <article class="doc" id="docCard">
     <div class="doc-meta" id="docMeta"></div>
+    <div id="updateNote"></div>
     <div id="resumeNote"></div>
     <div class="text" id="text"></div>
   </article>
@@ -344,6 +348,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10
           <button class="btn small" type="button" id="clearDocs">Clear saved documents</button>
           <button class="btn small" type="button" id="clearVoices">Delete downloaded voices</button>
         </div>
+        <span class="version" id="appVersion"></span>
       </div>
     </details>
 
@@ -441,6 +446,7 @@ function loadScript(src) {
   if (!loaded[src]) loaded[src] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("Could not load " + src)); document.head.appendChild(s); });
   return loaded[src];
 }
+const APP_VERSION = "2026122201"; // raise this with every release so open copies offer to update
 const LIB = {
   pdf: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
   pdfWorker: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
@@ -883,10 +889,15 @@ const settings = Object.assign({
   single: false, speed: 1, size: 19, showSkipped: false, symbols: true, figures: true
 }, store.get("settings", {}));
 // Version 6 moved to free voices only: the paid Google voices are gone, and older choices move to the new default
+if ((settings.engineVersion || 0) < 7 && IOS) {
+  ROLES.forEach(r => { if ((settings.cast[r] || "").startsWith("k:")) settings.cast[r] = DEFAULT_CAST[r]; });
+  settings.engineVersion = Math.max(settings.engineVersion || 0, 6); settings.iosMoved = true;
+}
 if ((settings.engineVersion || 0) < 6) {
   ROLES.forEach(r => { const v = settings.cast[r] || ""; if (v.startsWith("g:") || (v.startsWith("d:") && !settings.chosen) || (v.startsWith("k:") && !settings.chosen)) settings.cast[r] = DEFAULT_CAST[r]; });
   settings.engineVersion = 6; store.set("settings", settings);
 }
+if ((settings.engineVersion || 0) < 7) { settings.engineVersion = 7; store.set("settings", settings); }
 store.del("gkey"); // a Google key saved by an earlier version is removed from this device
 const saveSettings = () => store.set("settings", settings);
 
@@ -1398,7 +1409,7 @@ function applySkipped() { $("#text").classList.toggle("show-skipped", settings.s
 /* ---------- Remembering where you stopped ---------- */
 const RECENT_MAX = 6;
 function savePosition() {
-  if (!doc || doc.example) return;
+  if (!doc || doc.example || (doc.openedAt && store.get("resetAt", 0) > doc.openedAt)) return;
   const s = sentences[idx];
   const recent = store.get("recent", []).filter(r => r.id !== doc.id);
   recent.unshift({ id: doc.id, name: doc.name, idx, page: s?.page || 0, pages: doc.pages, pageLabel: doc.pageLabel || "Page", total: sentences.length, at: Date.now() });
@@ -1434,6 +1445,7 @@ function positionFor(id) { return store.get("recent", []).find(r => r.id === id)
 
 function clearSaved(quiet) {
   stop();
+  store.set("resetAt", Date.now());
   try { Object.keys(localStorage).filter(k => /^lectern:(doc:|recent$|last$)/.test(k)).forEach(k => localStorage.removeItem(k)); } catch {}
   doc = null; renderRecent(); openDoc(SAMPLE, { announce: false });
   if (!quiet) toast("All saved documents and reading positions are cleared from this device.");
@@ -1448,7 +1460,7 @@ async function clearVoices(quiet) {
 }
 function openDoc(d, { announce = true } = {}) {
   stop();
-  doc = d; idx = 0;
+  doc = d; idx = 0; d.openedAt = Date.now();
   render();
   const prev = !d.example && positionFor(d.id);
   $("#resumeNote").innerHTML = "";
@@ -2081,6 +2093,19 @@ function init() {
   addEventListener("pointerdown", unlock, true); addEventListener("keydown", unlock, true);
   if (IOS) $("#bgNote").innerHTML = "On iPhone, the natural voices keep reading when you lock the screen or switch apps, and you can pause or skip from the lock screen. The iPhone's own voices stop whenever Safari is not on screen. For the best of those, go to Settings, Accessibility, Spoken Content, Voices, English, and download a Premium or Enhanced voice such as Serena or Jamie.";
 
+  /* Safari can keep showing an older copy of Lectern, so check for a newer one and offer it */
+  $("#appVersion").textContent = "Lectern version " + APP_VERSION;
+  if (/^https?:/.test(location.protocol) && !/claude/.test(location.hostname)) {
+    fetch(location.pathname + "?check=" + Date.now(), { cache: "no-store" }).then(r => (r.ok ? r.text() : "")).then(t => {
+      const v = (t.match(/APP_VERSION = "([^"]+)"/) || [])[1];
+      if (v && v > APP_VERSION) {
+        $("#updateNote").innerHTML = `<div class="update-note"><span>A newer version of Lectern is ready.</span><button class="btn small" type="button" id="updateNow">Update now</button></div>`;
+        $("#updateNow").onclick = () => location.replace(location.pathname + "?v=" + encodeURIComponent(v));
+      }
+    }).catch(() => {});
+  }
+  addEventListener("storage", e => { if (e.key === "lectern:resetAt" && doc && !doc.example) { doc = null; openDoc(SAMPLE, { announce: false }); renderRecent(); } });
+  if (settings.iosMoved) { delete settings.iosMoved; saveSettings(); setTimeout(() => toast("Kokoro voices are too slow on iPhone, so Lectern switched you to Jenny, a quick British voice. You can choose another in Voices."), 1500); }
   /* Opening the page with ?reset in the address clears everything Lectern saved on this device */
   if (/[?&]reset\b/.test(location.search)) { clearSaved(true); clearVoices(true); try { history.replaceState(null, "", location.pathname); } catch {} toast("Lectern has been reset: saved documents, reading positions and downloaded voices are cleared."); }
   $("#closeDoc").onclick = () => { if (doc?.example) return toast("No document is open, only the sample."); savePosition(); store.del("last"); openDoc(SAMPLE, { announce: false }); toast("The document is closed. You can still reopen it from Recent documents."); };
